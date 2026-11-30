@@ -57,7 +57,11 @@ src/
     engine.js               one turn end to end (filter -> spend -> prompt -> LLM -> parse -> affection -> events -> memory -> episode)
                             story threads, identity, prologue, suggestions
     registry.js             bundled + remote heroines/stories, merged; the only content source for UI and engine
-    storySchema.js          validator for story data modules
+    storySchema.js          validator for story data modules (intros, endings)
+    intros.js               starting scenarios (+ legacy single-prologue reader)
+    endings.js              ending conditions, rarity, unlock hints
+    status.js               in-world clock, weather, location -> the status header line
+    memory.js               read-only long-term memory sections for the memory panel
     identity.js             nickname/role validation, defaults, {{nickname}}/{{role}} templating
     progress.js             shelf/profile progress summaries
     promptBuilder.js        persona card + story context + identity + story bible + summaries + recent turns under a token budget
@@ -188,8 +192,10 @@ Turn economy:
 No engine or UI code changes. The story count is never hard-coded; the shelf, tests and settings read it from the registry.
 
 1. Copy any module in `src/data/stories/` to `story-11-yourname.js` and fill in:
-   `id` (kebab-case), `heroineId` (a registered heroine), `no` (shelf order within that heroine), `title`, `hook` (one line, at most 40 chars), `cover` (optional, `assets/stories/…` or `https://…`), `tags[1-5]`, `synopsis`, `worldNotes[]` (facts injected into every prompt), `roles[2-3]` (`{ id, name, desc }`; `custom` is reserved), `defaultNickname` (at most 8 chars), `prologue { title, sceneTag, beats[] }`, `starters[≤3]` (chips shown when free play starts), optional `firstEpisode { title, goal, hook }`.
-2. Prologue beats use the helpers from `data/beats.js` and may contain `{{nickname}}` and `{{role}}`. The engine appends the heroine's `opening.beats` (the first meeting), with a scene switch to her opening scene, so the existing openings became the second half of each prologue. A `{ type: 'scene', sceneTag }` beat switches the stage background mid-prologue.
+   `id` (kebab-case), `heroineId` (a registered heroine), `no` (shelf order within that heroine), `title`, `hook` (one line, at most 40 chars), `cover` (optional, `assets/stories/…` or `https://…`), `tags[1-5]`, `synopsis` (second person, ending on the inciting moment), `worldNotes[]` (facts injected into every prompt), `roles[2-3]` (`{ id, name, desc }`; `custom` is reserved), `defaultNickname` (at most 8 chars), `intros[1+]`, optional `endings[]`.
+   - **intro** (starting scenario): `{ id, title, summary, sceneTag, startDate: 'MM-DD', startTime: 'HH:MM', beats[], starters[≤3], firstEpisode? }`. Each story ships one at launch; with two or more, the detail page shows a scenario picker. The V2.0 shape (`prologue { title, sceneTag, beats }` + top-level `starters`) is still accepted and read as one intro with id `main`.
+   - **ending**: `{ id, title, rarity: 'N'|'R'|'SR'|'SSR', summary, sceneTag?, beats[], conditions: { minStage?, maxStage?, flags?[], anyFlags?[], minEpisode?, minTurns? } }`. Stages are ids from `config.affection.stages` (`stranger` … `lover`). A flag matches a long-term flag of the thread by exact key or substring; `heart:<eventId>` matches a heart event already unlocked. Each flagship story ships an SSR ending (`lover` + her final heart event) and an N ending (episode 6 or later while still at `familiar` or below).
+2. Intro and ending beats use the helpers from `data/beats.js` and may contain `{{nickname}}` and `{{role}}`. The engine appends the heroine's `opening.beats` (the first meeting) to the chosen intro, with a scene switch to her opening scene. A `{ type: 'scene', sceneTag }` beat switches the stage background mid-prologue. The detail page renders the same beats (`engine.prologueBeats`) as a full preview before the player enters.
 3. Register it in `src/data/stories/index.js` (one import, one array entry), or serve it from `GET /v1/heroines` in `stories[]`.
 4. Run `npm test`. `tests/stories.test.mjs` validates every registered story and its heroine link. `tests/extensibility.test.mjs` adds an 11th heroine plus her story as pure data, bundled and server-side.
 
@@ -201,7 +207,17 @@ No engine or UI code changes. The story count is never hard-coded; the shelf, te
 4. **Every turn:** `buildTurnMessages` adds a story block to the system prompt: title, synopsis, world notes, then `【玩家身份 · 每轮都必须遵守】` with the nickname and the role name + description, or the custom role marked as player-defined and subordinate to the guardrails. The persona card's "对玩家的称呼" line follows the nickname. The system prompt is never trimmed by the token budget, so identity is present on every turn. Editing identity from the detail page takes effect on the next turn. Episode-seed prompts get the same block.
 5. The mock provider receives the resolved identity as `meta.identity` and sometimes addresses the player by nickname.
 
-Character mode (profile → 自由聊天) sends no story or identity block, exactly like V1.
+6. **设定卡 (player note).** Up to 500 characters of free-text facts about the player, per story save (`hs.playerNote`). The identity screen encourages filling it before turn 1; the story menu's 设定卡 sheet edits it any time. It goes through the same cleaning and blocklist as identity, and is rendered into the `【玩家设定卡】` block next to nickname and role on every turn.
+
+Character mode (profile → 自由聊天) sends no story, identity or note block, exactly like V1.
+
+### Status header, endings and memory panel
+
+- **Status header.** Every story reply opens with a slim line: `10月30日 周五 · 15:36 · 多云 · 杭州 · 花艺咖啡馆`. The in-world clock (`hs.world`) starts at the intro's `startDate`/`startTime`, advances `story.minutesPerTurn` (6) per turn, jumps forward when the scene moves to a different time of day (`time` in `data/scenes.js`), and starts a new day with each episode. Weather is seeded per story and day, with rain scenes forcing rain and a sad mood turning a clear sky overcast. Location is the scene name, prefixed with her city. The current status is also given to the model as `【此刻】` in the memory message. Each heroine turn stores its status line, which the backlog shows.
+- **Endings.** The engine checks ending conditions every `story.endingCheckEvery` turns (3), on any stage change, and when an episode closes. A reached ending is recorded once in `hs.endings`, plays a rarity card and its beats, and the story continues. The detail page lists endings (hidden title plus unlock hint until reached); the gallery shows ending cards per heroine, and reached ones can be replayed.
+- **Memory panel.** 她的记忆 in the story menu is a read-only view of the thread's long-term memory: facts and flags, promises, relationships, open hooks, closed episode summaries and the folded chronicle (`story/memory.js`).
+
+New story-thread fields (`introId`, `playerNote`, `world`, `endings`) are optional; the engine fills defaults for threads written by V2.0, so the save schema stays at v4.
 
 ### Suggested replies
 
@@ -276,6 +292,7 @@ The current schema is v4 (`core/schema.js`). v3 → v4 adds `updatedAt` (derived
 - suggestions parsing, engine cleaning, mock generation, chip controller and DOM chip send (`suggestions.test.mjs`)
 - story registry validation and heroine links (`stories.test.mjs`)
 - turns-exhausted handling, X-Player-Id on chat, server-checked turn gate, ad reporting, config resolution (`online.test.mjs`)
+- multi-intro schema and registry validation, intro selection, preview = played beats, second-person synopses, status header clock/weather, player-note cleaning and per-turn injection, ending conditions and periodic checks, memory panel (`supplement.test.mjs`)
 
 ## Known limits of V2.0
 

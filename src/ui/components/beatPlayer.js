@@ -10,7 +10,9 @@ export function createDialogBox({ aiLabel }) {
   const text = el('div', { class: 'text narration' });
   const next = el('div', { class: 'next' }, icon('next'));
   const badge = aiLabel ? el('div', { class: 'ai-badge', text: aiLabel }) : null;
-  const root = el('div', { class: 'dialog', role: 'button', 'aria-label': '对话框，轻触继续' }, nameplate, badge, text, next);
+  // slim in-world status header (date · time · weather · location), story mode only
+  const status = el('div', { class: 'status-line hide', 'aria-label': '当前时间、天气与地点' });
+  const root = el('div', { class: 'dialog', role: 'button', 'aria-label': '对话框，轻触继续' }, nameplate, badge, status, text, next);
   let tw = null;
   let waiter = null;
 
@@ -43,6 +45,11 @@ export function createDialogBox({ aiLabel }) {
   return {
     root,
     show,
+    /** Show (or hide with a falsy value) the status header line above the text. */
+    setStatus(line) {
+      status.textContent = line || '';
+      status.classList.toggle('hide', !line);
+    },
     /**
      * Play beats. With holdLast, resolves once the last beat is fully typed (box stays up for input).
      * `{ type: 'scene', sceneTag }` beats show nothing; they are handed to onBeat (the stage switches).

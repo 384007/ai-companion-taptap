@@ -4,6 +4,7 @@ import { buildTurnMessages, renderStoryContext } from '../src/story/promptBuilde
 import { normalizeIdentity, resolveIdentity, defaultIdentity, fillTokens, CUSTOM_ROLE_ID } from '../src/story/identity.js';
 import { createFilters } from '../src/compliance/filter.js';
 import { getHeroine } from '../src/data/heroines/index.js';
+import { introsOf } from '../src/story/intros.js';
 import { makeEngine, scriptedLLM, testConfig, bundledRegistry } from './helpers.mjs';
 
 const REG = bundledRegistry();
@@ -84,12 +85,12 @@ export default [
     const intro = engine.enter(save, H.id, { storyId: STORY.id });
     assert.equal(intro.kind, 'prologue');
     const texts = intro.beats.filter((b) => b.type !== 'scene').map((b) => b.text);
-    assert.equal(texts.length, STORY.prologue.beats.length + H.opening.beats.length);
+    assert.equal(texts.length, introsOf(STORY)[0].beats.length + H.opening.beats.length);
     assert.ok(texts[2].includes('以活动摄影师的身份'), texts[2]);
     assert.ok(!texts.some((t) => t.includes('{{')));
     assert.deepEqual(texts.slice(-H.opening.beats.length), H.opening.beats.map((b) => b.text));
     assert.deepEqual(intro.beats.find((b) => b.type === 'scene'), { type: 'scene', sceneTag: H.opening.sceneTag });
-    assert.deepEqual(intro.suggestions, STORY.starters);
+    assert.deepEqual(intro.suggestions, introsOf(STORY)[0].starters);
     const hs = save.stories[STORY.id];
     assert.ok(hs.unlocked.includes(`${H.id}:opening`));
     assert.equal(hs.lastSceneTag, H.opening.sceneTag);

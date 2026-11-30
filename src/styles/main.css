@@ -415,3 +415,50 @@ img { display: block; }
   .dialog .text { min-height: 66px; font-size: 15px; }
   .h-card .name { font-size: 30px; }
 }
+
+/* ---------- V2.1: status header, prologue preview, intros, endings, note, memory ---------- */
+.dialog .status-line { margin: -6px 0 8px; font-size: 11px; letter-spacing: .12em; color: var(--gold); opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 54px; }
+.dialog .status-line.hide { display: none; }
+.log-status { font-size: 10px; letter-spacing: .1em; color: var(--gold-3); margin-bottom: 2px; }
+.hint-s { font-size: 11px; margin: -4px 0 10px; line-height: 1.7; }
+.prologue-preview { padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); max-height: 360px; overflow-y: auto; scrollbar-width: none; }
+.prologue-preview p { margin: 0 0 10px; font-size: 13px; line-height: 1.85; }
+.prologue-preview .pv-nar { font-family: var(--serif); font-style: italic; color: var(--ink-3); }
+.prologue-preview .pv-line { color: var(--ink); }
+.prologue-preview .pv-who { display: inline-block; margin-right: 8px; font-family: var(--serif); font-size: 12px; letter-spacing: .14em; color: var(--gold-2); }
+.intro-card[disabled] { opacity: .4; }
+.endings { display: flex; flex-direction: column; gap: 8px; }
+.ending-row { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.05); font-size: 12px; line-height: 1.6; }
+.ending-row .nm { font-family: var(--serif); font-size: 14px; letter-spacing: .1em; }
+.ending-row.got { border-color: var(--line); }
+.rarity-badge { flex-shrink: 0; min-width: 40px; text-align: center; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: .08em; color: #1b1408; background: #b9b2a6; }
+.rarity-badge.r-r, .r-r .rarity-badge { background: linear-gradient(180deg, #a9d3f5, #6fa3d6); }
+.rarity-badge.r-sr, .r-sr .rarity-badge { background: linear-gradient(180deg, #e3c4f7, #b07fd9); }
+.rarity-badge.r-ssr, .r-ssr .rarity-badge { background: linear-gradient(100deg, #f3dfb2, #fff6df, #e7a0a8, #f3dfb2); }
+.gal-endings { display: grid; grid-template-columns: 1fr; gap: 12px; padding: 0 20px calc(24px + var(--sab)); }
+.gal-sub { font-family: var(--serif); font-size: 13px; letter-spacing: .3em; color: var(--gold); padding-top: 4px; }
+.end-card { position: relative; min-height: 112px; border-radius: 16px; overflow: hidden; text-align: left; border: 1px solid var(--glass-border); }
+.end-card .scene { position: absolute; inset: 0; }
+.end-card .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.8), rgba(0,0,0,.35)); }
+.end-card.locked .scene { filter: blur(10px) brightness(.4) saturate(.4); transform: scale(1.2); }
+.end-card .rarity-badge { position: absolute; top: 10px; left: 12px; z-index: 2; }
+.end-card .cap { position: relative; z-index: 2; padding: 40px 14px 12px; }
+.end-card .cap .k { font-size: 10px; letter-spacing: .24em; color: var(--gold); }
+.end-card .cap .t { margin-top: 3px; font-family: var(--serif); font-size: 16px; letter-spacing: .1em; }
+.end-card .cap .s { margin-top: 3px; font-size: 11px; line-height: 1.6; color: var(--ink-2); }
+.end-card .ai-badge { top: 10px; right: 10px; }
+.ending-card .rarity { font-family: var(--serif); font-size: 64px; font-weight: 700; letter-spacing: .1em; color: var(--gold-2); text-shadow: 0 0 40px rgba(216,183,122,.6); animation: ringIn 1.2s var(--ease-out) both; }
+.ending-card.r-ssr .rarity { background: linear-gradient(100deg, #f3dfb2, #fff6df, #e7a0a8, #f3dfb2); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ending-card .stage-big { font-size: 34px; letter-spacing: .16em; }
+.ending-card .ev { max-width: 300px; line-height: 1.8; }
+.note-input { width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--glass-border); background: rgba(255,255,255,.04); outline: 0; font: inherit; font-size: 14px; line-height: 1.7; color: inherit; resize: none; -webkit-user-select: text; user-select: text; }
+.note-input:focus { border-color: var(--gold); }
+.note-meta { display: flex; justify-content: flex-end; margin-top: 4px; font-size: 11px; }
+.note-tip { font-size: 12px; line-height: 1.8; color: var(--ink-2); margin-bottom: 10px; }
+.note-tip b { color: var(--gold-2); font-weight: 600; margin-right: 4px; }
+.note-sheet { display: flex; flex-direction: column; gap: 8px; padding: 0 20px 22px; }
+.note-sheet .hint, .mem-list .hint { font-size: 12px; line-height: 1.7; margin-bottom: 6px; }
+.mem-list { white-space: pre-line; }
+.mem-sec { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.05); }
+.mem-title { font-family: var(--serif); font-size: 12px; letter-spacing: .24em; color: var(--gold); margin-bottom: 6px; }
+.mem-sec ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.85; color: var(--ink-2); }

@@ -4,13 +4,17 @@
  * (dialogue / action modes).
  *
  * Params: { id: heroineId, storyId? }. With storyId the screen runs story mode (prologue on first
- * entry, identity injected every turn); without it, character-mode free chat (V1).
+ * entry, identity + player note injected every turn, in-world status header on each reply, endings,
+ * 设定卡 editor and the read-only memory panel); without it, character-mode free chat (V1).
  */
 import { el, icon, wait } from '../dom.js';
 import { createStage } from '../components/stage.js';
 import { createDialogBox } from '../components/beatPlayer.js';
 import { createSuggestionChips } from '../components/suggestions.js';
-import { toast, modal, sheet, celebrate, episodeCard } from '../components/overlays.js';
+import { toast, modal, sheet, celebrate, episodeCard, endingCard } from '../components/overlays.js';
+import { memorySections } from '../../story/memory.js';
+import { PLAYER_NOTE_MAX } from '../../story/identity.js';
+import { RARITY_LABEL } from '../../story/endings.js';
 import { stageInfo } from '../../story/affection.js';
 import { MAX_INPUT_CHARS } from '../../story/engine.js';
 import { EV } from '../../core/eventBus.js';
@@ -98,7 +102,8 @@ export function storyScreen(ctx, { id, storyId }) {
     chips.setEnabled(!v);
   }
 
-  async function play(beats, { sceneTag, moodTag } = {}) {
+  async function play(beats, { sceneTag, moodTag, status } = {}) {
+    if (story && status !== undefined) dialog.setStatus(status?.text || '');
     if (sceneTag) stage.setScene(sceneTag);
     if (moodTag) stage.setMood(moodTag);
     await dialog.play(beats, heroine, { msPerChar: msPerChar(), holdLast: true, onBeat: (b) => b.type === 'scene' && stage.setScene(b.sceneTag) });
@@ -177,7 +182,7 @@ export function storyScreen(ctx, { id, storyId }) {
     ctx.persist();
     if (res.affection) refreshHud(before);
     else refreshHud();
-    await play(res.beats, { sceneTag: res.sceneTag, moodTag: res.moodTag });
+    await play(res.beats, { sceneTag: res.sceneTag, moodTag: res.moodTag, status: res.status });
     for (const ev of res.heartEvents || []) {
       await waitTapOnDialog();
       await playHeartEvent(ev);
@@ -189,6 +194,16 @@ export function storyScreen(ctx, { id, storyId }) {
       refreshHud();
       await play([{ type: 'narration', text: `第${res.episode.opened.index}话「${res.episode.opened.title}」。${res.episode.opened.hook || ''}` }]);
       ctx.bus.emit(EV.EPISODE_OPENED, { id, episode: res.episode.opened });
+    }
+    for (const end of res.endings || []) {
+      await waitTapOnDialog();
+      await endingCard({ rarity: end.rarity, rarityLabel: RARITY_LABEL[end.rarity], title: end.title, summary: end.summary });
+      const prevScene = stage.sceneTag;
+      if (end.sceneTag) stage.setScene(end.sceneTag);
+      await dialog.play(end.beats, heroine, { msPerChar: msPerChar() });
+      stage.setScene(prevScene);
+      toast(el('span', {}, `${end.rarity} 结局已收录至回忆相册：`, el('b', { text: `「${end.title}」` })));
+      await play([{ type: 'narration', text: '—— 结局达成。你们的故事仍会继续。——' }]);
     }
     chips.set(res.suggestions);
     lock(false);
@@ -215,6 +230,8 @@ export function storyScreen(ctx, { id, storyId }) {
         'div',
         { class: 'menu-list' },
         cfg.features.backlog ? item('对话记录', 'log', openLog) : null,
+        story ? item('设定卡', 'menu', openNote) : null,
+        story ? item('她的记忆', 'heart', openMemory) : null,
         story ? item('故事详情与身份', 'spark', () => ctx.nav('storyDetail', { storyId: story.id }, { dir: 'back' })) : null,
         item(`${heroine.name}的档案`, 'heartLine', () => ctx.nav('profile', { id, from: story ? 'story' : undefined, storyId: story?.id })),
         item('回忆相册', 'gallery', () => ctx.nav('gallery', { id, from: 'story', storyId: story?.id })),
@@ -225,12 +242,45 @@ export function storyScreen(ctx, { id, storyId }) {
     );
   }
 
+  /** 设定卡: free-text facts about the player, injected into every turn. */
+  function openNote() {
+    const ta = el('textarea', { class: 'note-input', maxlength: String(PLAYER_NOTE_MAX), rows: '7', placeholder: '写下她可以知道的关于你的事：职业、性格、爱好、经历……例如：我是自由插画师，怕冷，喜欢深夜的便利店。', 'aria-label': '设定卡' });
+    ta.value = hs.playerNote || '';
+    const count = el('span', { class: 'faint', text: `${ta.value.length}/${PLAYER_NOTE_MAX}` });
+    const err = el('div', { class: 'id-err', role: 'alert' });
+    ta.addEventListener('input', () => (count.textContent = `${ta.value.length}/${PLAYER_NOTE_MAX}`));
+    let sh;
+    const saveBtn = el('button', {
+      class: 'btn btn-gold btn-block',
+      text: '保存设定卡',
+      on: {
+        click: () => {
+          const r = engine.setPlayerNote(save, story.id, ta.value);
+          if (!r.ok) return (err.textContent = r.errors.join('；'));
+          ctx.persist();
+          sh.close();
+          toast('设定卡已保存，下一句对话起生效');
+        },
+      },
+    });
+    sh = sheet('设 定 卡', el('div', { class: 'note-sheet' }, el('div', { class: 'faint hint', text: `${heroine.name}会在每一轮对话里记得这些。最多 ${PLAYER_NOTE_MAX} 字。` }), ta, el('div', { class: 'note-meta' }, count), err, saveBtn));
+  }
+
+  /** Read-only view of what she remembers (story bible + episode summaries). */
+  function openMemory() {
+    const sections = memorySections(hs);
+    const body = sections.length
+      ? sections.map((s) => el('div', { class: 'mem-sec' }, el('div', { class: 'mem-title', text: s.title }), el('ul', {}, s.items.map((x) => el('li', { text: x })))))
+      : [el('div', { class: 'faint', style: { textAlign: 'center', padding: '30px 0', lineHeight: '1.9' }, text: '她还没有记下什么。\n你们之间值得记住的事，会在这里慢慢出现。' })];
+    sheet('她 的 记 忆', el('div', { class: 'scroll mem-list' }, el('div', { class: 'faint hint', text: '这是她的长期记忆，只读。重要的事实、约定和往期剧情会被记在这里。' }), body));
+  }
+
   function openLog() {
     const items = hs.turns.length
       ? hs.turns.map((t) =>
           t.role === 'player'
             ? el('div', { class: 'log-item player' }, el('div', { class: 'who', text: '你' }), el('div', { text: t.text }))
-            : el('div', { class: 'log-item' }, el('div', { class: 'who', text: heroine.name }), t.narration ? el('div', { class: 'nar', text: t.narration }) : null, ...(t.dialogue || []).map((d) => el('div', { text: d.who && d.who !== heroine.name ? `${d.who}：${d.text}` : d.text }))),
+            : el('div', { class: 'log-item' }, el('div', { class: 'who', text: heroine.name }), t.status ? el('div', { class: 'log-status', text: t.status }) : null, t.narration ? el('div', { class: 'nar', text: t.narration }) : null, ...(t.dialogue || []).map((d) => el('div', { text: d.who && d.who !== heroine.name ? `${d.who}：${d.text}` : d.text }))),
         )
       : [el('div', { class: 'faint', style: { textAlign: 'center', padding: '30px 0' }, text: '还没有对话记录' })];
     const list = el('div', { class: 'scroll' }, items);
@@ -249,7 +299,7 @@ export function storyScreen(ctx, { id, storyId }) {
       if (intro.kind === 'prologue') {
         await wait(400);
         toast(el('span', {}, '序章 ·', el('b', { text: `《${story.title}》` })));
-        await play(intro.beats, { sceneTag: intro.sceneTag, moodTag: intro.moodTag });
+        await play(intro.beats, { sceneTag: intro.sceneTag, moodTag: intro.moodTag, status: intro.status });
         await waitTapOnDialog();
         await play([{ type: 'narration', text: '—— 序章完。接下来，你想说什么、做什么都可以。——' }]);
       } else {
@@ -259,7 +309,7 @@ export function storyScreen(ctx, { id, storyId }) {
         } else if (intro.kind === 'greeting') {
           toast(el('span', {}, el('b', { text: '今日问候' }), ' · 今天第一次聊天额外 +', String(cfg.affection.dailyFirstChatBonus), ' 好感'));
         }
-        await play(intro.beats, { sceneTag: intro.sceneTag, moodTag: intro.moodTag });
+        await play(intro.beats, { sceneTag: intro.sceneTag, moodTag: intro.moodTag, status: intro.status });
       }
       refreshHud();
       chips.set(intro.suggestions);

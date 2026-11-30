@@ -25,6 +25,7 @@ function sortHeroines(list) {
 
 /** A playable story built from a heroine module alone (for heroines that ship without one). */
 export function deriveStory(h) {
+  const finalHeart = [...(h.heartEvents || [])].sort((a, b) => b.stage - a.stage)[0];
   return {
     id: `story-${h.id}`,
     heroineId: h.id,
@@ -41,8 +42,29 @@ export function deriveStory(h) {
       { id: 'newcomer', name: '新来的邻居', desc: `你刚搬到${h.city || '这座城市'}，住得离她不远。` },
     ],
     defaultNickname: '你',
-    prologue: { title: h.opening?.title || '序章', sceneTag: h.opening?.sceneTag, beats: [{ type: 'narration', text: `${h.city ? `${h.city}。` : ''}你以{{role}}的身份，走进了${h.name}的故事。` }] },
-    starters: ['你好，初次见面', '（安静地看着她）', '这里真是个好地方'],
+    intros: [
+      {
+        id: 'main',
+        title: h.opening?.title || '序章',
+        summary: '与她的第一次相遇。',
+        sceneTag: h.opening?.sceneTag,
+        beats: [{ type: 'narration', text: `${h.city ? `${h.city}。` : ''}你以{{role}}的身份，走进了${h.name}的故事。` }],
+        starters: ['你好，初次见面', '（安静地看着她）', '这里真是个好地方'],
+      },
+    ],
+    endings: finalHeart
+      ? [
+          {
+            id: 'together',
+            title: '故事的答案',
+            rarity: 'SSR',
+            summary: `你与${h.name}终于走到了彼此身边。`,
+            sceneTag: finalHeart.sceneTag,
+            conditions: { minStage: 'lover', flags: [`heart:${finalHeart.id}`] },
+            beats: [{ type: 'narration', text: `你和${h.name}都知道，这个故事已经有了答案。` }, { type: 'line', who: '@heroine', text: '以后的每一天，也请多指教。' }],
+          },
+        ]
+      : [],
   };
 }
 
@@ -65,14 +87,14 @@ export function mergeHeroines(bundled, remote, { stageCount = 5 } = {}) {
   return { heroines: sortHeroines([...map.values()]), report };
 }
 
-export function mergeStories(bundled, remote, heroines) {
+export function mergeStories(bundled, remote, heroines, { stages } = {}) {
   const byHeroine = new Map(heroines.map((h) => [h.id, h]));
   const getHeroine = (id) => byHeroine.get(id) || null;
   const map = new Map();
   const report = { added: [], replaced: [], rejected: [], derived: [] };
   for (const s of bundled) if (getHeroine(s.heroineId)) map.set(s.id, s);
   for (const s of Array.isArray(remote) ? remote : []) {
-    const errs = validateStory(s, { getHeroine });
+    const errs = validateStory(s, { getHeroine, stages });
     if (errs.length) {
       report.rejected.push({ id: s?.id || '?', errors: errs });
       continue;
@@ -92,7 +114,7 @@ export function mergeStories(bundled, remote, heroines) {
   return { stories, report };
 }
 
-export function createRegistry({ heroines: bundledHeroines, stories: bundledStories, stageCount = 5, storage = null, cacheKey = 'lalxs.registry', now = () => Date.now() }) {
+export function createRegistry({ heroines: bundledHeroines, stories: bundledStories, stageCount = 5, stages = null, storage = null, cacheKey = 'lalxs.registry', now = () => Date.now() }) {
   let heroines = [];
   let stories = [];
   let heroMap = new Map();
@@ -104,7 +126,7 @@ export function createRegistry({ heroines: bundledHeroines, stories: bundledStor
   function rebuild() {
     const h = mergeHeroines(bundledHeroines, remote?.heroines || [], { stageCount });
     const embedded = (remote?.heroines || []).filter((x) => x?.story && h.heroines.some((y) => y.id === x.id)).map((x) => ({ heroineId: x.id, ...x.story }));
-    const s = mergeStories(bundledStories, [...(remote?.stories || []), ...embedded], h.heroines);
+    const s = mergeStories(bundledStories, [...(remote?.stories || []), ...embedded], h.heroines, { stages });
     heroines = h.heroines;
     stories = s.stories;
     heroMap = new Map(heroines.map((x) => [x.id, x]));

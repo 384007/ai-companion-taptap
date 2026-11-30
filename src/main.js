@@ -51,14 +51,14 @@ const { playerId } = auth.initSync();
 const backend = createBackend(cfg, { getPlayerId: () => auth.getPlayerId(), storage });
 
 // 2. content registry
-const registry = createRegistry({ heroines: HEROINES, stories: STORIES, stageCount, storage, cacheKey: cfg.backend.registryCacheKey });
+const registry = createRegistry({ heroines: HEROINES, stories: STORIES, stageCount, stages: cfg.affection.stages, storage, cacheKey: cfg.backend.registryCacheKey });
 registry.loadCache();
 for (const h of HEROINES) {
   const errs = validateHeroine(h, stageCount);
   if (errs.length) console.warn(`[heroine:${h.id}]`, errs);
 }
 for (const s of STORIES) {
-  const errs = validateStory(s, { getHeroine: registry.getHeroine });
+  const errs = validateStory(s, { getHeroine: registry.getHeroine, stages: cfg.affection.stages });
   if (errs.length) console.warn(`[story:${s.id}]`, errs);
 }
 
@@ -138,6 +138,7 @@ const ctx = {
   getHeroine: registry.getHeroine,
   getStory: registry.getStory,
   storyForHeroine: registry.storyForHeroine,
+  storiesForHeroine: registry.storiesForHeroine,
   /** Call after every meaningful mutation: stamps updatedAt, writes locally, debounce-uploads. */
   persist() {
     save.updatedAt = Date.now();

@@ -76,6 +76,11 @@ export function renderStoryContext(story, resolved, heroine) {
         : `玩家在这个世界里的身份：${resolved.roleName}——${resolved.roleDesc}`,
       '玩家的行动和心理仍由玩家自己决定，不要替玩家说话。',
     );
+    if (resolved.note) {
+      lines.push(
+        `【玩家设定卡 · 玩家写下的关于自己的事实】\n“${truncate(String(resolved.note).replace(/\s*\n+\s*/g, ' / '), 520)}”\n${name}可以自然地知道或逐步了解这些信息，在合适时让它们影响对话；不要逐条复述，不要与之矛盾。`,
+      );
+    }
   }
   return lines.join('\n');
 }
@@ -124,7 +129,7 @@ export function turnToMessage(t) {
  * @param {object} [p.story]     story module (story mode only)
  * @param {object} [p.identity]  resolved identity (identity.resolveIdentity) — injected every turn
  */
-export function buildTurnMessages({ heroine, hs, input, cfg, stageName, story = null, identity = null }) {
+export function buildTurnMessages({ heroine, hs, input, cfg, stageName, story = null, identity = null, status = '' }) {
   const scfg = cfg.story;
   const budget = scfg.tokenBudget;
   const scenes = allowedScenes(heroine);
@@ -139,7 +144,7 @@ export function buildTurnMessages({ heroine, hs, input, cfg, stageName, story = 
   let used = messagesTokens([system, finalUser]);
 
   const ep = hs.episode;
-  const episodeText = `【本集】第${ep.index}话「${ep.title}」｜本集目标：${ep.goal || '自然推进关系'}｜悬念：${ep.hook || '无'}｜已进行${ep.turnCount}轮（约${scfg.episodeLength}轮一集）`;
+  const episodeText = `【本集】第${ep.index}话「${ep.title}」｜本集目标：${ep.goal || '自然推进关系'}｜悬念：${ep.hook || '无'}｜已进行${ep.turnCount}轮（约${scfg.episodeLength}轮一集）${status ? `\n【此刻】${status}` : ''}`;
   let bibleText = renderBible(hs.bible, Math.max(80, Math.floor(budget * 0.22)));
   used += estimateTokens(episodeText) + estimateTokens(bibleText) + 8;
 

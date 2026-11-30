@@ -4,6 +4,9 @@ import { createStage } from '../components/stage.js';
 import { createDialogBox } from '../components/beatPlayer.js';
 import { getScene } from '../../data/scenes.js';
 import { galleryItems, isUnlocked, heroineCompletion, overallCompletion, heroineUnlocks } from '../../story/gallery.js';
+import { RARITY_LABEL, endingRequirement, endingReached } from '../../story/endings.js';
+import { introOf } from '../../story/intros.js';
+import { resolveIdentity, fillBeats } from '../../story/identity.js';
 
 /** Where the gallery's back button goes, by the screen that opened it. */
 function backTarget(params) {
@@ -38,11 +41,35 @@ export function galleryScreen(ctx, params = {}) {
     return chip;
   });
   const grid = el('div', { class: 'gal-grid' });
+  const endWrap = el('div', { class: 'gal-endings' });
+
+  /** Ending cards of every story of this heroine. */
+  function renderEndings(h) {
+    const cards = [];
+    for (const st of ctx.storiesForHeroine(h.id)) {
+      for (const e of st.endings || []) {
+        const got = endingReached(save, st.id, e.id);
+        const card = el(
+          'button',
+          { class: `end-card r-${e.rarity.toLowerCase()}${got ? '' : ' locked'}`, 'aria-label': got ? e.title : '未达成的结局' },
+          el('div', { class: 'scene', style: { backgroundImage: getScene(e.sceneTag || introOf(st)?.sceneTag).gradient } }),
+          el('div', { class: 'shade' }),
+          el('span', { class: 'rarity-badge', text: e.rarity }),
+          el('div', { class: 'cap' }, el('div', { class: 'k', text: `${RARITY_LABEL[e.rarity]} · 《${st.title}》` }), el('div', { class: 't', text: got ? e.title : '？？？' }), el('div', { class: 's', text: got ? e.summary : endingRequirement(e, { stages, heroine: h }) })),
+          got ? el('div', { class: 'ai-badge', text: cfg.compliance.aiLabel }) : null,
+        );
+        if (got) card.addEventListener('click', () => ctx.nav('recollect', { id: h.id, storyId: st.id, endingId: e.id, back: { ...params } }, { dir: 'fade' }));
+        cards.push(card);
+      }
+    }
+    endWrap.replaceChildren(...(cards.length ? [el('div', { class: 'gal-sub', text: '结 局' }), ...cards] : []));
+  }
 
   function select(hid) {
     selected = hid;
     chips.forEach((c) => c.classList.toggle('on', c.dataset.id === hid));
     const h = ctx.getHeroine(hid);
+    renderEndings(h);
     const hs = heroineUnlocks(save, hid);
     grid.replaceChildren(
       ...galleryItems(h, stages).map((it, i) => {
@@ -75,6 +102,7 @@ export function galleryScreen(ctx, params = {}) {
       el('div', { class: 'gal-summary glass' }, ring(overall.pct), el('div', {}, el('div', { class: 'pct gold-text', text: `${overall.pct}%` }), el('div', { class: 'faint', style: { fontSize: '12px', letterSpacing: '.1em' }, text: `总收集 ${overall.got} / ${overall.total} · 已解锁的回忆可随时重温` }))),
       el('div', { class: 'gal-heroines' }, chips),
       grid,
+      endWrap,
     ),
   );
   select(selected);
@@ -87,10 +115,16 @@ export function galleryScreen(ctx, params = {}) {
 }
 
 /** Recollection mode: replay an unlocked scripted scene on the full ADV stage. */
-export function recollectScreen(ctx, { id, itemId, back = {} }) {
+export function recollectScreen(ctx, { id, itemId, storyId, endingId, back = {} }) {
   const { cfg, save } = ctx;
   const h = ctx.getHeroine(id);
-  const it = galleryItems(h, cfg.affection.stages).find((x) => x.id === itemId);
+  let it;
+  if (endingId) {
+    const st = ctx.getStory(storyId);
+    const e = st.endings.find((x) => x.id === endingId);
+    const who = resolveIdentity(st, save.stories?.[st.id]?.identity);
+    it = { title: `${e.rarity} · ${e.title}`, sceneTag: e.sceneTag || introOf(st)?.sceneTag, image: h.portrait, beats: fillBeats(e.beats, who) };
+  } else it = galleryItems(h, cfg.affection.stages).find((x) => x.id === itemId);
   const stage = createStage(h, { sceneTag: it.sceneTag, particles: save.settings.particles, ambient: save.settings.ambientMotion, figureSrcs: [it.image, h.portrait, h.portraitFallback] });
   const dialog = createDialogBox({ aiLabel: cfg.compliance.aiLabel });
   const exit = () => ctx.nav('gallery', { ...back, id: back.id || id }, { dir: 'back' });

@@ -2,12 +2,13 @@
  * Player identity setup (per story, skippable with defaults):
  *   - what she calls you (nickname)
  *   - your role in her world: the story's 2-3 preset roles, or a free-text custom role
- * Saved through engine.setIdentity; injected into every turn's prompt by the engine.
+ *   - 设定卡 (player note): free-text facts about you, encouraged before turn 1
+ * Saved through engine.setIdentity / engine.setPlayerNote; injected into every turn's prompt.
  */
 import { el, icon } from '../dom.js';
 import { toast } from '../components/overlays.js';
 import { createPortrait } from '../components/portrait.js';
-import { NICKNAME_MAX, CUSTOM_ROLE_MAX, CUSTOM_ROLE_ID, defaultIdentity } from '../../story/identity.js';
+import { NICKNAME_MAX, CUSTOM_ROLE_MAX, CUSTOM_ROLE_ID, PLAYER_NOTE_MAX, defaultIdentity } from '../../story/identity.js';
 
 export function identityScreen(ctx, { storyId, edit = false }) {
   const { save, engine } = ctx;
@@ -18,6 +19,10 @@ export function identityScreen(ctx, { storyId, edit = false }) {
 
   const nick = el('input', { type: 'text', maxlength: String(NICKNAME_MAX), placeholder: `默认：${defaultIdentity(story).nickname}`, value: current.skipped ? '' : current.nickname, 'aria-label': '她对你的称呼', enterkeyhint: 'done' });
   const custom = el('input', { type: 'text', maxlength: String(CUSTOM_ROLE_MAX), placeholder: '例如：她大学时代的学弟／学妹', value: current.customRole || '', 'aria-label': '自定义身份' });
+  const note = el('textarea', { class: 'note-input', maxlength: String(PLAYER_NOTE_MAX), rows: '5', placeholder: '例如：我是自由插画师，刚搬来这座城市；怕冷，喜欢深夜的便利店；说话有点慢热。', 'aria-label': '设定卡' });
+  note.value = save.stories?.[story.id]?.playerNote || '';
+  const noteCount = el('span', { class: 'faint', text: `${note.value.length}/${PLAYER_NOTE_MAX}` });
+  note.addEventListener('input', () => (noteCount.textContent = `${note.value.length}/${PLAYER_NOTE_MAX}`));
   const err = el('div', { class: 'id-err', role: 'alert' });
 
   const options = [...story.roles.map((r) => ({ id: r.id, name: r.name, desc: r.desc })), { id: CUSTOM_ROLE_ID, name: '自定义身份', desc: '用一句话写下你在她世界里的身份。' }];
@@ -50,6 +55,13 @@ export function identityScreen(ctx, { storyId, edit = false }) {
       err.textContent = res.errors.join('；');
       return;
     }
+    if (!skipped) {
+      const nr = engine.setPlayerNote(save, story.id, note.value);
+      if (!nr.ok) {
+        err.textContent = nr.errors.join('；');
+        return;
+      }
+    }
     ctx.persist();
     if (edit) {
       toast('身份已更新，下一句对话起生效');
@@ -71,6 +83,9 @@ export function identityScreen(ctx, { storyId, edit = false }) {
       el('div', { class: 'sec-title', text: '你 的 身 份' }),
       el('div', { class: 'roles', role: 'radiogroup' }, cards),
       customWrap,
+      el('div', { class: 'sec-title', text: '设 定 卡' }),
+      el('div', { class: 'note-tip' }, el('b', { text: '推荐在第一句对话前填写。' }), `写下${h.name}可以知道的关于你的事，她会在每一轮对话里记得。之后也可以在故事菜单里随时修改。`),
+      el('div', { class: 'field' }, note, el('div', { class: 'note-meta' }, noteCount)),
       err,
     ),
     el('div', { class: 'cta' }, el('button', { class: 'btn btn-gold btn-block', text: edit ? '保存身份' : '以这个身份开始', on: { click: () => finish(false) } })),

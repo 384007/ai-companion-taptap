@@ -54,17 +54,26 @@ export function createHeroineSave(heroine, now = Date.now()) {
 
 /**
  * A story-mode thread: the same shape as a heroine save (so the engine treats both alike) plus the
- * story id and the player's identity for that story. `openingSeen` means "prologue played".
+ * story id, the chosen starting scenario, the player's identity and note for that story, the
+ * in-world clock and the endings reached. `openingSeen` means "prologue played".
+ * Fields added after V2.0 (introId, playerNote, world, endings) are optional: the engine fills
+ * defaults for threads saved by V2.0, so no schema bump is needed.
+ * @param {object} intro  the chosen intro (story/intros.js), or null for the story's first intro
  */
-export function createStorySave(story, heroine, now = Date.now()) {
+export function createStorySave(story, heroine, now = Date.now(), intro = null) {
   const base = createHeroineSave(heroine, now);
-  if (story.firstEpisode) Object.assign(base.episode, story.firstEpisode);
+  const first = intro?.firstEpisode || story.firstEpisode;
+  if (first) Object.assign(base.episode, first);
   return {
     ...base,
     storyId: story.id,
+    introId: intro?.id || '',
     identity: null, // { nickname, roleId, customRole, skipped } once the setup screen ran
+    playerNote: '', // 设定卡: free-text facts about the player, injected every turn
     lastSuggestions: [],
-    lastSceneTag: story.prologue?.sceneTag || base.lastSceneTag,
+    world: null, // in-world clock, set when the prologue plays (story/status.js)
+    endings: [], // [{ id, at, episode }]
+    lastSceneTag: intro?.sceneTag || story.prologue?.sceneTag || base.lastSceneTag,
   };
 }
 

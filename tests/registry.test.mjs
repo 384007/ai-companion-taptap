@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { HEROINES, getHeroine } from '../src/data/heroines/index.js';
 import { STORIES } from '../src/data/stories/index.js';
 import { mergeHeroines, deriveStory } from '../src/story/registry.js';
+import { introsOf } from '../src/story/intros.js';
 import { createMemoryStorage } from '../src/core/save.js';
 import { createMockBackend } from '../src/net/mockBackend.js';
 import { createHttpBackend } from '../src/net/httpBackend.js';
@@ -120,7 +121,7 @@ export default [
     assert.equal(heroines[0].id, 'he-wanxing');
     const d = deriveStory(getHeroine('cheng-mo'));
     assert.equal(d.heroineId, 'cheng-mo');
-    assert.equal(d.prologue.sceneTag, getHeroine('cheng-mo').opening.sceneTag);
+    assert.equal(introsOf(d)[0].sceneTag, getHeroine('cheng-mo').opening.sceneTag);
     assert.ok(d.roles.length >= 2);
     return d.title;
   }],

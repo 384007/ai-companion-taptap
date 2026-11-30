@@ -2,14 +2,33 @@
  * Validator for story data modules (src/data/stories/*.js, or remote JSON). Returns a list of problems.
  *
  * A story: { id, heroineId, no?, title, hook, cover?, synopsis, tags[], worldNotes[], roles[2-3],
- *            defaultNickname?, prologue { title, sceneTag, beats[] }, starters?[], firstEpisode? }
+ *            defaultNickname?, intros[1+] { id, title, summary?, sceneTag, beats[], starters?[],
+ *            startDate?, startTime?, firstEpisode? }, endings?[] }
+ * The V2.0 single `prologue { title, sceneTag, beats }` (+ top-level starters) is still accepted.
  */
 import { SCENES } from '../data/scenes.js';
+import { RARITIES } from './endings.js';
 
-const REQUIRED = ['id', 'heroineId', 'title', 'hook', 'synopsis', 'tags', 'worldNotes', 'roles', 'prologue'];
+const REQUIRED = ['id', 'heroineId', 'title', 'hook', 'synopsis', 'tags', 'worldNotes', 'roles'];
+
+function checkBeats(beats, where, errs) {
+  if (!Array.isArray(beats) || beats.length < 1) return errs.push(`${where} needs beats`);
+  for (const b of beats) {
+    if (b?.type === 'scene') {
+      if (!SCENES[b.sceneTag]) errs.push(`${where} scene beat "${b.sceneTag}" unknown`);
+    } else if (!b?.text) errs.push(`${where} beat without text`);
+  }
+}
+
+function checkStarters(v, where, errs) {
+  if (v !== undefined && (!Array.isArray(v) || v.length > 3 || v.some((x) => typeof x !== 'string' || !x.trim()))) errs.push(`${where} starters must be up to 3 non-empty strings`);
+}
 const SAFE_IMAGE = /^(?:https:\/\/|\.?\/?assets\/)/;
 
-export function validateStory(s, { getHeroine } = {}) {
+/**
+ * @param {object} [opts.stages]  config.affection.stages — when given, ending stage ids are checked
+ */
+export function validateStory(s, { getHeroine, stages } = {}) {
   const errs = [];
   for (const k of REQUIRED) if (s?.[k] === undefined || s[k] === '' || s[k] === null) errs.push(`missing ${k}`);
   if (errs.length) return errs;
@@ -28,15 +47,55 @@ export function validateStory(s, { getHeroine } = {}) {
       ids.add(r?.id);
     }
   }
-  const p = s.prologue || {};
-  if (!SCENES[p.sceneTag]) errs.push(`prologue.sceneTag "${p.sceneTag}" not in scene registry`);
-  if (!Array.isArray(p.beats) || p.beats.length < 1) errs.push('prologue needs world beats (the heroine opening is appended)');
-  else for (const b of p.beats) {
-    if (b?.type === 'scene') {
-      if (!SCENES[b.sceneTag]) errs.push(`prologue scene beat "${b.sceneTag}" unknown`);
-    } else if (!b?.text) errs.push('prologue beat without text');
+  // starting scenarios: intros[] (preferred) or the legacy single prologue
+  if (s.intros !== undefined) {
+    if (!Array.isArray(s.intros) || !s.intros.length) errs.push('intros needs at least one starting scenario');
+    else {
+      const ids = new Set();
+      for (const it of s.intros) {
+        const w = `intro ${it?.id || '?'}`;
+        if (!it?.id || !/^[a-z0-9-]+$/.test(it.id)) errs.push(`${w}: id must be kebab-case`);
+        if (ids.has(it?.id)) errs.push(`duplicate intro id ${it?.id}`);
+        ids.add(it?.id);
+        if (!it?.title) errs.push(`${w}: missing title`);
+        if (!SCENES[it?.sceneTag]) errs.push(`${w}: sceneTag "${it?.sceneTag}" not in scene registry`);
+        checkBeats(it?.beats, w, errs);
+        checkStarters(it?.starters, w, errs);
+        if (it?.startDate !== undefined && !/^\d{2}-\d{2}$/.test(it.startDate)) errs.push(`${w}: startDate must be MM-DD`);
+        if (it?.startTime !== undefined && !/^\d{2}:\d{2}$/.test(it.startTime)) errs.push(`${w}: startTime must be HH:MM`);
+      }
+    }
+  } else if (s.prologue) {
+    if (!SCENES[s.prologue.sceneTag]) errs.push(`prologue.sceneTag "${s.prologue.sceneTag}" not in scene registry`);
+    checkBeats(s.prologue.beats, 'prologue', errs);
+  } else errs.push('missing intros (or a legacy prologue)');
+  checkStarters(s.starters, 'story', errs);
+  // endings (optional)
+  if (s.endings !== undefined) {
+    if (!Array.isArray(s.endings)) errs.push('endings must be an array');
+    else {
+      const ids = new Set();
+      const stageIds = stages ? new Set(stages.map((x) => x.id)) : null;
+      for (const e of s.endings) {
+        const w = `ending ${e?.id || '?'}`;
+        if (!e?.id || !/^[a-z0-9-]+$/.test(e.id)) errs.push(`${w}: id must be kebab-case`);
+        if (ids.has(e?.id)) errs.push(`duplicate ending id ${e?.id}`);
+        ids.add(e?.id);
+        if (!e?.title || !e?.summary) errs.push(`${w}: needs title and summary`);
+        if (!RARITIES.includes(e?.rarity)) errs.push(`${w}: rarity must be one of ${RARITIES.join('/')}`);
+        checkBeats(e?.beats, w, errs);
+        if (e?.sceneTag !== undefined && !SCENES[e.sceneTag]) errs.push(`${w}: sceneTag "${e.sceneTag}" unknown`);
+        const c = e?.conditions;
+        if (!c || typeof c !== 'object') errs.push(`${w}: needs conditions`);
+        else {
+          for (const k of ['minStage', 'maxStage']) if (c[k] !== undefined && stageIds && !stageIds.has(c[k])) errs.push(`${w}: unknown stage "${c[k]}"`);
+          for (const k of ['flags', 'anyFlags']) if (c[k] !== undefined && (!Array.isArray(c[k]) || c[k].some((f) => typeof f !== 'string' || !f))) errs.push(`${w}: ${k} must be strings`);
+          for (const k of ['minEpisode', 'minTurns']) if (c[k] !== undefined && !(Number.isInteger(c[k]) && c[k] > 0)) errs.push(`${w}: ${k} must be a positive integer`);
+          if (!Object.keys(c).length) errs.push(`${w}: conditions are empty`);
+        }
+      }
+    }
   }
-  if (s.starters !== undefined && (!Array.isArray(s.starters) || s.starters.length > 3 || s.starters.some((x) => typeof x !== 'string' || !x.trim()))) errs.push('starters must be up to 3 non-empty strings');
   if (s.cover !== undefined && s.cover !== '' && !SAFE_IMAGE.test(String(s.cover))) errs.push('cover must be an https URL or an assets/ path');
   if (s.defaultNickname !== undefined && String(s.defaultNickname).length > 8) errs.push('defaultNickname max 8 chars');
   return errs;

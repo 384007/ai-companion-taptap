@@ -75,6 +75,8 @@ const DEFAULTS = {
     bibleListMax: 24, // per list in tier (c): facts, promises, relationships, openHooks
     tokenBudget: 6000, // estimated prompt tokens for a turn request
     responseMaxChars: 900,
+    minutesPerTurn: 6, // in-world clock advance per story turn (status header)
+    endingCheckEvery: 3, // story endings are checked every N turns (and on stage changes / episode ends)
   },
 
   affection: {

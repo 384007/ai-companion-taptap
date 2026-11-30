@@ -65,3 +65,22 @@ export function fillTokens(text, resolved) {
 export function fillBeats(beats, resolved) {
   return (beats || []).map((b) => (b.text ? { ...b, text: fillTokens(b.text, resolved) } : { ...b }));
 }
+
+/**
+ * Player note（设定卡）: free-text facts the player writes about themselves, per story save.
+ * Stored as hs.playerNote and injected into the prompt every turn next to nickname and role.
+ */
+export const PLAYER_NOTE_MAX = 500;
+
+/** @returns {{ ok: boolean, note: string, errors: string[] }} */
+export function normalizePlayerNote(text, filters = null) {
+  const note = String(text ?? '')
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f<>{}]/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  const errors = [];
+  if (note.length > PLAYER_NOTE_MAX) errors.push(`设定卡最多 ${PLAYER_NOTE_MAX} 个字`);
+  if (note && filters && !filters.input.check(note).ok) errors.push('设定卡里有不适合本作的内容，修改一下吧');
+  return { ok: errors.length === 0, note, errors };
+}

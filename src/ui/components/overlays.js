@@ -115,3 +115,28 @@ export async function episodeCard({ closed, opened }) {
   await wait(600);
   root.remove();
 }
+
+/** Ending reached: rarity, title and summary card. Resolves on tap (or after a while). */
+export async function endingCard({ rarity, rarityLabel, title, summary }) {
+  const canvas = el('canvas', { class: 'particles' });
+  const root = el(
+    'div',
+    { class: `celebrate ending-card r-${String(rarity).toLowerCase()}` },
+    canvas,
+    el('div', { class: 'rarity', text: rarity }),
+    el('div', { class: 'k', text: `ENDING · ${rarityLabel || ''}` }),
+    el('div', { class: 'stage-big gold-text', text: title }),
+    el('div', { class: 'ev', text: summary }),
+    el('div', { class: 'tap', text: '轻触继续' }),
+  );
+  host.append(root);
+  requestAnimationFrame(() => root.classList.add('show'));
+  const fx = createParticles(canvas, { mode: 'burst', count: 0 }).start();
+  setTimeout(() => fx.burst(rarity === 'SSR' ? 120 : 60), 250);
+  await wait(900);
+  await Promise.race([new Promise((r) => root.addEventListener('click', r, { once: true })), wait(8000)]);
+  root.classList.remove('show');
+  await wait(500);
+  fx.stop();
+  root.remove();
+}

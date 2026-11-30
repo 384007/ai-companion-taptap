@@ -1,12 +1,18 @@
 /**
- * Story detail: cover, full synopsis, world notes, the cast (heroine profile summary), the
- * affection-stage explainer and the start / continue button.
+ * Story detail: cover, second-person synopsis, world notes, starting-scenario picker, the FULL
+ * prologue as a readable preview (the exact beats that play in-game, from engine.prologueBeats),
+ * the cast (heroine profile summary), the affection-stage explainer, endings and the start button.
  * Start -> identity setup (first time) -> story screen (prologue, then free play).
  */
 import { el, icon } from '../dom.js';
 import { createPortrait } from '../components/portrait.js';
 import { storyProgress } from '../../story/progress.js';
 import { resolveIdentity } from '../../story/identity.js';
+import { introsOf, introOf } from '../../story/intros.js';
+import { RARITY_LABEL, endingRequirement, endingReached } from '../../story/endings.js';
+
+/** Placeholder identity for the preview before the player has chosen one. */
+const PREVIEW_WHO = { nickname: '〔她对你的称呼〕', roleName: '〔你的身份〕' };
 
 export function storyDetailScreen(ctx, { storyId }) {
   const { cfg, save } = ctx;
@@ -16,9 +22,53 @@ export function storyDetailScreen(ctx, { storyId }) {
   const prog = storyProgress(save, story, stages);
   const thread = save.stories?.[story.id];
   const who = thread?.identity ? resolveIdentity(story, thread.identity) : null;
+  const intros = introsOf(story);
+  const started = Boolean(thread?.openingSeen);
+  let introId = introOf(story, thread?.introId).id;
+
+  // --- starting scenario picker (locked once the prologue has played)
+  const introCards = intros.map((it) =>
+    el(
+      'button',
+      { class: `role-card intro-card${it.id === introId ? ' on' : ''}`, role: 'radio', 'aria-checked': String(it.id === introId), disabled: started && it.id !== introId, dataset: { id: it.id }, on: { click: () => pickIntro(it.id) } },
+      el('div', { class: 'nm', text: it.title }),
+      it.summary ? el('div', { class: 'ds faint', text: it.summary }) : null,
+    ),
+  );
+  const preview = el('div', { class: 'prologue-preview' });
+  function renderPreview() {
+    const beats = ctx.engine.prologueBeats(story, h, who || PREVIEW_WHO, introOf(story, introId));
+    preview.replaceChildren(
+      ...beats
+        .filter((b) => b.type !== 'scene')
+        .map((b) => (b.type === 'line' ? el('p', { class: 'pv-line' }, el('span', { class: 'pv-who', text: b.who === '@heroine' ? h.name : b.who }), b.text) : el('p', { class: 'pv-nar', text: b.text }))),
+    );
+  }
+  function pickIntro(id) {
+    if (started) return;
+    introId = id;
+    introCards.forEach((c) => {
+      const on = c.dataset.id === id;
+      c.classList.toggle('on', on);
+      c.setAttribute('aria-checked', String(on));
+    });
+    renderPreview();
+  }
+  renderPreview();
+
+  const endings = (story.endings || []).map((e) => {
+    const got = endingReached(save, story.id, e.id);
+    return el(
+      'div',
+      { class: `ending-row${got ? ' got' : ''}` },
+      el('span', { class: `rarity-badge r-${e.rarity.toLowerCase()}`, text: e.rarity }),
+      el('div', { class: 'info' }, el('div', { class: 'nm', text: got ? e.title : '？？？' }), el('div', { class: 'ds faint', text: got ? e.summary : `${RARITY_LABEL[e.rarity]} · ${endingRequirement(e, { stages, heroine: h })}` })),
+    );
+  });
 
   const start = () => {
-    if (!thread?.identity) return ctx.nav('identity', { storyId: story.id });
+    if (!started) ctx.engine.setIntro(save, story.id, introId);
+    if (!save.stories?.[story.id]?.identity) return ctx.nav('identity', { storyId: story.id });
     ctx.nav('story', { id: h.id, storyId: story.id }, { dir: 'fade' });
   };
   const back = () => ctx.nav('home', {}, { dir: 'back' });
@@ -66,6 +116,12 @@ export function storyDetailScreen(ctx, { storyId }) {
         el('div', { class: 'sec-title', text: '故 事' }),
         el('p', { class: 'desc', text: story.synopsis }),
         story.worldNotes?.length ? el('ul', { class: 'world' }, story.worldNotes.map((w) => el('li', { text: w }))) : null,
+        el('div', { class: 'sec-title', text: intros.length > 1 ? '选 择 开 场' : '开 场' }),
+        el('div', { class: 'roles', role: 'radiogroup', 'aria-label': '开场' }, introCards),
+        started ? el('div', { class: 'faint hint-s', text: '故事已开始，开场不可更换（可在设置中重置这个故事）。' }) : null,
+        el('div', { class: 'sec-title', text: '序 章 预 览' }),
+        el('div', { class: 'faint hint-s', text: who ? '进入故事后，这些段落会原样播放。' : '进入故事后，这些段落会原样播放；〔〕中的内容会替换为你设定的身份。' }),
+        preview,
         el('div', { class: 'sec-title', text: '登 场 人 物' }),
         el(
           'button',
@@ -84,6 +140,8 @@ export function storyDetailScreen(ctx, { storyId }) {
         el('div', { class: 'sec-title', text: '好 感 阶 段' }),
         el('p', { class: 'desc small', text: `你的每一句话、每一个动作都会影响${h.name}对你的好感（0-${cfg.affection.max}）。好感由故事引擎计算：真诚、贴合她喜好的互动会加分，敷衍、重复或踩到她的雷区会减分，每天的增长有上限。跨过每个阶段的门槛，都会触发一段心动事件，并收录进回忆相册。` }),
         stageList,
+        endings.length ? el('div', { class: 'sec-title', text: '结 局' }) : null,
+        endings.length ? el('div', { class: 'endings' }, endings) : null,
         who
           ? el(
               'div',

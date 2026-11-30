@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { HEROINES, getHeroine } from '../src/data/heroines/index.js';
 import { STORIES } from '../src/data/stories/index.js';
 import { validateStory } from '../src/story/storySchema.js';
+import { introsOf } from '../src/story/intros.js';
 import { storyProgress, relationOf } from '../src/story/progress.js';
 import { heroineUnlocks, overallCompletion } from '../src/story/gallery.js';
 import { makeEngine, testConfig } from './helpers.mjs';
@@ -29,7 +30,7 @@ export default [
     for (const s of STORIES) {
       assert.ok(s.roles.length >= 2 && s.roles.length <= 3, s.id);
       assert.ok(s.worldNotes.length >= 1, s.id);
-      assert.ok(s.prologue.beats.some((b) => b.text?.includes('{{role}}')), `${s.id} prologue mentions the player's role`);
+      assert.ok(introsOf(s)[0].beats.some((b) => b.text?.includes('{{role}}')), `${s.id} prologue mentions the player's role`);
     }
     return STORIES.map((s) => s.roles.map((r) => r.id).join('|'));
   }],
@@ -39,7 +40,7 @@ export default [
       orphan: { ...base, heroineId: 'nobody' },
       oneRole: { ...base, roles: [base.roles[0]] },
       reserved: { ...base, roles: [...base.roles.slice(0, 2), { id: 'custom', name: 'x', desc: 'y' }] },
-      badScene: { ...base, prologue: { ...base.prologue, sceneTag: 'moon_base' } },
+      badScene: { ...base, intros: [{ ...base.intros[0], sceneTag: 'moon_base' }] },
       noTags: { ...base, tags: [] },
       badCover: { ...base, cover: 'javascript:alert(1)' },
       missing: { ...base, synopsis: '' },
@@ -53,7 +54,7 @@ export default [
     for (const s of STORIES) {
       const intro = engine.enter(save, s.heroineId, { storyId: s.id });
       assert.equal(intro.kind, 'prologue', s.id);
-      assert.ok(intro.beats.filter((b) => b.type !== 'scene').length >= s.prologue.beats.length + 3);
+      assert.ok(intro.beats.filter((b) => b.type !== 'scene').length >= introsOf(s)[0].beats.length + 3);
     }
     return Object.keys(save.stories).length;
   }],
