@@ -4,8 +4,13 @@
  * -> affection (engine-owned) -> heart events -> memory update -> episode roll.
  *
  * It mutates the root save object it is given; the caller persists it. No DOM access.
+ *
+ * Threads (V2): every call takes an optional `{ storyId }`.
+ *   - without storyId: character mode (V1 free chat), thread = save.heroines[heroineId]
+ *   - with storyId:    story mode, thread = save.stories[storyId] — same shape plus the player's
+ *                      identity, which is injected into every turn's prompt, and a scripted prologue.
  */
-import { createHeroineSave } from '../core/schema.js';
+import { createHeroineSave, createStorySave } from '../core/schema.js';
 import { dayKey, pushCapped, truncate } from '../core/util.js';
 import { BLOCKED_INPUT_NARRATION } from '../compliance/guardrails.js';
 import { buildTurnMessages, allowedScenes, MOOD_TAGS } from './promptBuilder.js';
@@ -13,11 +18,15 @@ import { parseStoryResponse } from './parser.js';
 import { computeDelta, applyAffection, stageIndexFor } from './affection.js';
 import { shouldCloseEpisode, rollEpisode } from './episodes.js';
 import { unlock } from './gallery.js';
+import { normalizeIdentity, resolveIdentity, defaultIdentity, fillBeats, fillTokens } from './identity.js';
+import { createTurnsGate } from '../economy/turns.js';
+import { TURNS_EXHAUSTED } from '../llm/openaiProvider.js';
 
 export const MAX_INPUT_CHARS = 200;
 
-export function createStoryEngine({ cfg, llm, wallet, filters, getHeroine, now = () => Date.now() }) {
+export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine, getStory = () => null, now = () => Date.now() }) {
   const stages = cfg.affection.stages;
+  const gate = turns || createTurnsGate({ authority: 'local', wallet, cost: cfg.economy.costPerMessage });
   const stageName = (hs) => stages[stageIndexFor(hs.affection, stages)].name;
 
   function heroineOrThrow(id) {
@@ -26,10 +35,34 @@ export function createStoryEngine({ cfg, llm, wallet, filters, getHeroine, now =
     return h;
   }
 
-  function ensure(save, heroineId) {
+  function storyOrThrow(storyId, heroineId) {
+    const story = getStory(storyId);
+    if (!story) throw new Error(`Unknown story: ${storyId}`);
+    if (heroineId && story.heroineId !== heroineId) throw new Error(`Story ${storyId} belongs to ${story.heroineId}, not ${heroineId}`);
+    return story;
+  }
+
+  /** Resolve { heroine, story|null, hs } for a call; creates the thread on first use. */
+  function resolve(save, heroineId, opts = {}) {
     const heroine = heroineOrThrow(heroineId);
-    let hs = save.heroines[heroineId];
-    if (!hs) hs = save.heroines[heroineId] = createHeroineSave(heroine, now());
+    const story = opts.storyId ? storyOrThrow(opts.storyId, heroineId) : null;
+    let hs;
+    if (story) {
+      if (!save.stories) save.stories = {};
+      hs = save.stories[story.id];
+      if (!hs) hs = save.stories[story.id] = createStorySave(story, heroine, now());
+      if (!Array.isArray(hs.lastSuggestions)) hs.lastSuggestions = [];
+    } else {
+      hs = save.heroines[heroineId];
+      if (!hs) hs = save.heroines[heroineId] = createHeroineSave(heroine, now());
+    }
+    return { heroine, story, hs };
+  }
+
+  const identityOf = (story, hs) => (story ? resolveIdentity(story, hs.identity) : null);
+
+  function ensure(save, heroineId, opts = {}) {
+    const { heroine, story, hs } = resolve(save, heroineId, opts);
     if (hs.stageIndex === -1) {
       // migrated save: recompute stage and silently unlock already-passed heart events
       hs.stageIndex = stageIndexFor(hs.affection, stages);
@@ -37,24 +70,71 @@ export function createStoryEngine({ cfg, llm, wallet, filters, getHeroine, now =
       if (hs.openingSeen) unlock(hs, `${heroine.id}:opening`);
     }
     if (!hs.episode.title) Object.assign(hs.episode, heroine.firstEpisode || { title: `第${hs.episode.index}话` });
-    if (!hs.lastSceneTag) hs.lastSceneTag = heroine.opening.sceneTag;
+    if (!hs.lastSceneTag) hs.lastSceneTag = story?.prologue?.sceneTag || heroine.opening.sceneTag;
     const today = dayKey(now());
     if (hs.daily.day !== today) hs.daily = { day: today, gained: 0, firstChatDone: false, greeted: false };
     wallet.refreshDaily(save.wallet);
     return hs;
   }
 
-  /** Beats to show when the story screen opens: opening (first time), daily greeting, or resume. */
-  function enter(save, heroineId) {
-    const heroine = heroineOrThrow(heroineId);
-    const hs = ensure(save, heroineId);
+  /** Story-mode convenience: the thread of a story, created on first use. */
+  function ensureStory(save, storyId) {
+    const story = storyOrThrow(storyId);
+    return ensure(save, story.heroineId, { storyId });
+  }
+
+  /**
+   * Save the player's identity for a story (from the setup screen, or defaults when skipped).
+   * Returns { ok, identity, errors }; nothing is stored when validation fails.
+   */
+  function setIdentity(save, storyId, input = {}) {
+    const story = storyOrThrow(storyId);
+    const hs = ensureStory(save, storyId);
+    const res = normalizeIdentity(story, input, filters);
+    if (res.ok) hs.identity = res.identity;
+    return res;
+  }
+
+  /**
+   * The scripted prologue: the story's world beats, then the heroine's opening beats (the first
+   * meeting), with {{nickname}} / {{role}} filled from the player's identity.
+   */
+  function prologueBeats(story, heroine, resolved) {
+    const beats = fillBeats(story.prologue.beats, resolved);
+    const last = [...beats].reverse().find((b) => b.type === 'scene')?.sceneTag || story.prologue.sceneTag;
+    if (heroine.opening.sceneTag && heroine.opening.sceneTag !== last) beats.push({ type: 'scene', sceneTag: heroine.opening.sceneTag });
+    return [...beats, ...fillBeats(heroine.opening.beats, resolved)];
+  }
+
+  /**
+   * Beats to show when the story screen opens.
+   *   story mode:     prologue (first time), then daily greeting / resume
+   *   character mode: opening (first time), then daily greeting / resume
+   * Every result carries `suggestions` (reply chips to show once the beats finish).
+   */
+  function enter(save, heroineId, opts = {}) {
+    const { heroine, story } = resolve(save, heroineId, opts);
+    const hs = ensure(save, heroineId, opts);
     save.lastHeroineId = heroineId;
+    if (story) save.lastStoryId = story.id;
+    if (story && !hs.openingSeen) {
+      if (!hs.identity) hs.identity = defaultIdentity(story);
+      const resolved = identityOf(story, hs);
+      hs.openingSeen = true;
+      hs.daily.greeted = true;
+      unlock(hs, `${heroine.id}:opening`);
+      hs.lastSceneTag = heroine.opening.sceneTag;
+      const suggestions = (story.starters || []).map((t) => fillTokens(t, resolved)).slice(0, 3);
+      hs.lastSuggestions = suggestions;
+      return { kind: 'prologue', title: story.prologue.title || story.title, beats: prologueBeats(story, heroine, resolved), sceneTag: story.prologue.sceneTag, moodTag: 'neutral', suggestions };
+    }
+    const suggestions = [...(hs.lastSuggestions || [])];
     if (!hs.openingSeen) {
       hs.openingSeen = true;
       hs.daily.greeted = true; // the opening is today's greeting
       unlock(hs, `${heroine.id}:opening`);
       hs.lastSceneTag = heroine.opening.sceneTag;
-      return { kind: 'opening', title: heroine.opening.title, beats: heroine.opening.beats, sceneTag: heroine.opening.sceneTag, moodTag: 'neutral' };
+      return { kind: 'opening', title: heroine.opening.title, beats: heroine.opening.beats, sceneTag: heroine.opening.sceneTag, moodTag: 'neutral', suggestions };
     }
     if (cfg.features.dailyGreeting && !hs.daily.greeted) {
       hs.daily.greeted = true;
@@ -69,40 +149,59 @@ export function createStoryEngine({ cfg, llm, wallet, filters, getHeroine, now =
         ],
         sceneTag: hs.lastSceneTag,
         moodTag: 'happy',
+        suggestions,
       };
     }
     const last = [...hs.turns].reverse().find((t) => t.role === 'heroine');
     const beats = last
       ? [...(last.narration ? [{ type: 'narration', text: last.narration }] : []), ...(last.dialogue || []).map((d) => ({ type: 'line', who: d.who, text: d.text }))]
       : [{ type: 'narration', text: `${heroine.name}还在原地，像是在等你开口。` }];
-    return { kind: 'resume', title: '', beats, sceneTag: hs.lastSceneTag, moodTag: hs.lastMoodTag };
+    return { kind: 'resume', title: '', beats, sceneTag: hs.lastSceneTag, moodTag: hs.lastMoodTag, suggestions };
   }
 
   function normalizeWho(who, heroine) {
     return !who || who === heroine.name || who === '@heroine' || who === heroine.name.slice(1) ? '@heroine' : who;
   }
 
-  async function sendTurn(save, heroineId, rawInput) {
-    const heroine = heroineOrThrow(heroineId);
-    const hs = ensure(save, heroineId);
+  /** Suggested replies: masked, never blocked input, never a repeat of what the player just said. */
+  function cleanSuggestions(list, input) {
+    const out = [];
+    for (const raw of list || []) {
+      // blocklist first (a chip is sent verbatim as player input), then mask as a second layer
+      if (!filters.input.check(raw).ok) continue;
+      const t = truncate(filters.output.mask(raw), 30);
+      if (!t || t === input || out.includes(t)) continue;
+      out.push(t);
+    }
+    return out.slice(0, 3);
+  }
+
+  async function sendTurn(save, heroineId, rawInput, opts = {}) {
+    const { heroine, story } = resolve(save, heroineId, opts);
+    const hs = ensure(save, heroineId, opts);
     const input = String(rawInput ?? '').trim().slice(0, MAX_INPUT_CHARS);
     if (!input) return { ok: false, error: 'EMPTY' };
 
     const inCheck = filters.input.check(input);
     if (!inCheck.ok) {
-      return { ok: true, blocked: true, beats: [{ type: 'narration', text: BLOCKED_INPUT_NARRATION }], sceneTag: hs.lastSceneTag, moodTag: 'neutral', affection: null, heartEvents: [], episode: null };
+      return { ok: true, blocked: true, beats: [{ type: 'narration', text: BLOCKED_INPUT_NARRATION }], sceneTag: hs.lastSceneTag, moodTag: 'neutral', affection: null, heartEvents: [], episode: null, suggestions: [...(hs.lastSuggestions || [])] };
     }
 
-    const receipt = wallet.spend(save.wallet, cfg.economy.costPerMessage);
-    if (!receipt) return { ok: false, error: 'NO_TURNS' };
+    const receipt = gate.spend(save, cfg.economy.costPerMessage);
+    if (!receipt) return { ok: false, error: 'NO_TURNS', source: 'local' };
 
     const sName = stageName(hs);
-    const { messages, tokens, included } = buildTurnMessages({ heroine, hs, input, cfg, stageName: sName });
+    const identity = identityOf(story, hs);
+    const { messages, tokens, included } = buildTurnMessages({ heroine, hs, input, cfg, stageName: sName, story, identity });
     let raw;
     try {
-      raw = await llm.ask(messages, { kind: 'turn', heroine, hs, input });
+      raw = await llm.ask(messages, { kind: 'turn', heroine, hs, input, story, identity });
     } catch (err) {
-      wallet.refund(save.wallet, receipt);
+      gate.refund(save, receipt);
+      if (err?.code === TURNS_EXHAUSTED) {
+        gate.noteServerBalance(err.data?.balance ?? 0);
+        return { ok: false, error: 'NO_TURNS', source: 'server', info: err.data || null };
+      }
       return { ok: false, error: 'LLM_FAILED', detail: err?.message || String(err) };
     }
 
@@ -154,13 +253,17 @@ export function createStoryEngine({ cfg, llm, wallet, filters, getHeroine, now =
     let episode = null;
     const reason = shouldCloseEpisode(hs, parsed, cfg.story);
     if (reason) {
-      const ask = (msgs, meta) => llm.ask(msgs, { ...meta, heroine, hs });
-      episode = { reason, ...(await rollEpisode({ heroine, hs, cfg, ask, stageName: stageName(hs), hintSummary: parsed.episodeSummary, now: now() })) };
+      const ask = (msgs, meta) => llm.ask(msgs, { ...meta, heroine, hs, story, identity });
+      episode = { reason, ...(await rollEpisode({ heroine, hs, cfg, ask, stageName: stageName(hs), hintSummary: parsed.episodeSummary, now: now(), story, identity })) };
     }
+
+    const suggestions = cleanSuggestions(parsed.suggestions, input);
+    hs.lastSuggestions = suggestions;
 
     const beats = [...(narration ? [{ type: 'narration', text: narration }] : []), ...dialogue.map((d) => ({ type: 'line', who: d.who, text: d.text }))];
     return {
       ok: true,
+      suggestions,
       beats,
       sceneTag,
       moodTag,
@@ -169,9 +272,9 @@ export function createStoryEngine({ cfg, llm, wallet, filters, getHeroine, now =
       heartEvents,
       episode,
       debug: { tokens, included, parseSource: parsed.source },
-      balance: wallet.balance(save.wallet),
+      balance: gate.balance(save),
     };
   }
 
-  return { ensure, enter, sendTurn, stageName };
+  return { ensure, ensureStory, enter, sendTurn, setIdentity, stageName, prologueBeats, identityOf, turns: gate };
 }

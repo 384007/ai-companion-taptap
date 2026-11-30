@@ -3,7 +3,17 @@ import { createPortrait } from '../components/portrait.js';
 import { createStage } from '../components/stage.js';
 import { createDialogBox } from '../components/beatPlayer.js';
 import { getScene } from '../../data/scenes.js';
-import { galleryItems, isUnlocked, heroineCompletion, overallCompletion } from '../../story/gallery.js';
+import { galleryItems, isUnlocked, heroineCompletion, overallCompletion, heroineUnlocks } from '../../story/gallery.js';
+
+/** Where the gallery's back button goes, by the screen that opened it. */
+function backTarget(params) {
+  const { from, id, storyId } = params || {};
+  if (from === 'storyDetail' && storyId) return ['storyDetail', { storyId }];
+  if (from === 'story') return ['story', { id, storyId }];
+  if (from === 'profile' && id) return ['profile', { id }];
+  if (from === 'select') return ['select', {}];
+  return ['home', {}];
+}
 
 function ring(pct) {
   const r = 24;
@@ -14,14 +24,15 @@ function ring(pct) {
   });
 }
 
-export function galleryScreen(ctx, { id } = {}) {
+export function galleryScreen(ctx, params = {}) {
+  const { id } = params;
   const { cfg, heroines, save } = ctx;
   const stages = cfg.affection.stages;
   let selected = ctx.getHeroine(id) ? id : heroines[0].id;
   const overall = overallCompletion(heroines, save, stages);
 
   const chips = heroines.map((h) => {
-    const c = heroineCompletion(h, save.heroines[h.id], stages);
+    const c = heroineCompletion(h, heroineUnlocks(save, h.id), stages);
     const chip = el('button', { class: 'gal-h', 'aria-label': h.name, on: { click: () => select(h.id) } }, el('div', { class: 'av' }, createPortrait(h, { small: true })), el('div', { class: 'nm', text: h.name }), el('div', { class: 'pc', text: `${c.pct}%` }));
     chip.dataset.id = h.id;
     return chip;
@@ -32,7 +43,7 @@ export function galleryScreen(ctx, { id } = {}) {
     selected = hid;
     chips.forEach((c) => c.classList.toggle('on', c.dataset.id === hid));
     const h = ctx.getHeroine(hid);
-    const hs = save.heroines[hid];
+    const hs = heroineUnlocks(save, hid);
     grid.replaceChildren(
       ...galleryItems(h, stages).map((it, i) => {
         const open = isUnlocked(hs, it.id);
@@ -41,14 +52,14 @@ export function galleryScreen(ctx, { id } = {}) {
           'button',
           { class: `tile${i === 0 ? ' wide' : ''}${open ? '' : ' locked'}`, 'aria-label': open ? it.title : '未解锁' },
           el('div', { class: 'scene', style: { backgroundImage: sc.gradient } }),
-          el('div', { style: { position: 'absolute', inset: i === 0 ? '0 0 0 45%' : '18% 0 0 0' } }, createPortrait(h, { srcs: [it.image, h.portrait], small: true })),
+          el('div', { style: { position: 'absolute', inset: i === 0 ? '0 0 0 45%' : '18% 0 0 0' } }, createPortrait(h, { srcs: [it.image, h.portrait, h.portraitFallback], small: true })),
           el('div', { class: 'shade' }),
           open
             ? el('div', { class: 'cap' }, el('div', { class: 'k', text: it.kind === 'opening' ? 'PROLOGUE' : `HEART · ${stages[it.stage].name}` }), el('div', { class: 't', text: it.title }))
             : el('div', { class: 'lock' }, icon('lock'), el('div', { text: it.requirement }), el('div', { text: '解锁' })),
           open ? el('div', { class: 'ai-badge', text: cfg.compliance.aiLabel }) : null,
         );
-        if (open) tile.addEventListener('click', () => ctx.nav('recollect', { id: hid, itemId: it.id }, { dir: 'fade' }));
+        if (open) tile.addEventListener('click', () => ctx.nav('recollect', { id: hid, itemId: it.id, back: { ...params } }, { dir: 'fade' }));
         return tile;
       }),
     );
@@ -57,7 +68,7 @@ export function galleryScreen(ctx, { id } = {}) {
   const root = el(
     'div',
     { class: 'gallery' },
-    el('div', { class: 'header' }, el('button', { class: 'icon-btn', 'aria-label': '返回', on: { click: () => ctx.nav(ctx.getHeroine(id) ? 'profile' : 'select', { id }, { dir: 'back' }) } }, icon('back')), el('div', { class: 'grow' }, el('div', { class: 'h-title', text: '回忆相册' }), el('div', { class: 'h-sub', text: 'RECOLLECTION' }))),
+    el('div', { class: 'header' }, el('button', { class: 'icon-btn', 'aria-label': '返回', on: { click: () => ctx.nav(...backTarget(params), { dir: 'back' }) } }, icon('back')), el('div', { class: 'grow' }, el('div', { class: 'h-title', text: '回忆相册' }), el('div', { class: 'h-sub', text: 'RECOLLECTION' }))),
     el(
       'div',
       { class: 'scroll', style: { flex: '1' } },
@@ -76,13 +87,13 @@ export function galleryScreen(ctx, { id } = {}) {
 }
 
 /** Recollection mode: replay an unlocked scripted scene on the full ADV stage. */
-export function recollectScreen(ctx, { id, itemId }) {
+export function recollectScreen(ctx, { id, itemId, back = {} }) {
   const { cfg, save } = ctx;
   const h = ctx.getHeroine(id);
   const it = galleryItems(h, cfg.affection.stages).find((x) => x.id === itemId);
-  const stage = createStage(h, { sceneTag: it.sceneTag, particles: save.settings.particles, ambient: save.settings.ambientMotion, figureSrcs: [it.image, h.portrait] });
+  const stage = createStage(h, { sceneTag: it.sceneTag, particles: save.settings.particles, ambient: save.settings.ambientMotion, figureSrcs: [it.image, h.portrait, h.portraitFallback] });
   const dialog = createDialogBox({ aiLabel: cfg.compliance.aiLabel });
-  const exit = () => ctx.nav('gallery', { id }, { dir: 'back' });
+  const exit = () => ctx.nav('gallery', { ...back, id: back.id || id }, { dir: 'back' });
   const root = el(
     'div',
     { class: `story${save.settings.ambientMotion ? ' alive' : ''}` },

@@ -46,6 +46,7 @@ export function initials(heroine) {
 /**
  * @param {object} heroine
  * @param {object} opts { srcs?: string[], small?: boolean, alt?: string }
+ *   default sources: [heroine.portrait, heroine.portraitFallback]
  */
 export function createPortrait(heroine, { srcs, small = false } = {}) {
   const given = heroine.name.length > 2 ? heroine.name.slice(-2) : heroine.name.slice(1) || heroine.name;
@@ -67,7 +68,8 @@ export function createPortrait(heroine, { srcs, small = false } = {}) {
     inner.append(img);
     requestAnimationFrame(() => img.classList.add('loaded'));
   }
-  setSources(srcs || [heroine.portrait]);
+  // remote heroines may carry an absolute portrait URL; the bundled image is the fallback
+  setSources(srcs || [heroine.portrait, heroine.portraitFallback]);
   root.setSources = setSources;
   return root;
 }

@@ -50,6 +50,11 @@ export function createSaveSystem({ storage, key, version, migrations, createDefa
     get lastMigrationSteps() {
       return lastSteps;
     },
+    /** Migrate an already-parsed save (e.g. downloaded from the cloud). Throws when it cannot be used. */
+    normalize(obj) {
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('save is not an object');
+      return migrate(obj, version, migrations).data;
+    },
     load() {
       const raw = storage.getItem(key);
       lastSteps = [];
@@ -71,6 +76,10 @@ export function createSaveSystem({ storage, key, version, migrations, createDefa
       storage.setItem(key, JSON.stringify(out));
       onWrite?.(out);
       return out;
+    },
+    /** Read the raw stored JSON without migrating (used for diagnostics). */
+    peek() {
+      return storage.getItem(key);
     },
     clear() {
       storage.removeItem(key);

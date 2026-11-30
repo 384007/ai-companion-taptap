@@ -1,24 +1,32 @@
 /**
  * Story screen (ADV layout): stage (scene + portrait), top bar with chapter label and turns,
- * affection meter, dialogue box with typewriter, free-text input (dialogue / action modes).
+ * affection meter, dialogue box with typewriter, suggested-reply chips, free-text input
+ * (dialogue / action modes).
+ *
+ * Params: { id: heroineId, storyId? }. With storyId the screen runs story mode (prologue on first
+ * entry, identity injected every turn); without it, character-mode free chat (V1).
  */
 import { el, icon, wait } from '../dom.js';
 import { createStage } from '../components/stage.js';
 import { createDialogBox } from '../components/beatPlayer.js';
+import { createSuggestionChips } from '../components/suggestions.js';
 import { toast, modal, sheet, celebrate, episodeCard } from '../components/overlays.js';
 import { stageInfo } from '../../story/affection.js';
 import { MAX_INPUT_CHARS } from '../../story/engine.js';
 import { EV } from '../../core/eventBus.js';
 
-export function storyScreen(ctx, { id }) {
-  const { cfg, save, engine, wallet } = ctx;
+export function storyScreen(ctx, { id, storyId }) {
+  const { cfg, save, engine, turns } = ctx;
   const heroine = ctx.getHeroine(id);
-  const hs = engine.ensure(save, id);
+  const story = storyId ? ctx.getStory(storyId) : null;
+  const opts = story ? { storyId: story.id } : {};
+  const hs = engine.ensure(save, id, opts);
   const stages = cfg.affection.stages;
   const s = save.settings;
 
   const stage = createStage(heroine, { sceneTag: hs.lastSceneTag, particles: s.particles, ambient: s.ambientMotion });
   const dialog = createDialogBox({ aiLabel: cfg.compliance.aiLabel });
+  const goBack = () => (story ? ctx.nav('storyDetail', { storyId: story.id }, { dir: 'back' }) : ctx.nav('profile', { id }, { dir: 'back' }));
 
   // --- top bar
   const epLabel = el('div', { class: 'ep' });
@@ -28,7 +36,7 @@ export function storyScreen(ctx, { id }) {
   const topbar = el(
     'div',
     { class: 'topbar' },
-    el('button', { class: 'icon-btn', 'aria-label': '返回', on: { click: () => ctx.nav('profile', { id }, { dir: 'back' }) } }, icon('back')),
+    el('button', { class: 'icon-btn', 'aria-label': '返回', on: { click: goBack } }, icon('back')),
     el('div', { class: 'chapter' }, epLabel, epTitle),
     el('button', { class: 'icon-btn', 'aria-label': '菜单', on: { click: openMenu } }, icon('menu')),
   );
@@ -41,7 +49,8 @@ export function storyScreen(ctx, { id }) {
   const meter = el('div', { class: 'meter', 'aria-label': '好感度' }, heart, stageName, el('div', { class: 'mbar' }, mbarFill), val);
   const hud = el('div', { class: 'hud' }, meter, turnsBtn);
 
-  // --- input
+  // --- suggested replies + input
+  const chips = createSuggestionChips({ onSend: (text) => send(text) });
   let actionMode = false;
   const modeBtn = el('button', { class: 'mode', text: '对话', 'aria-label': '切换对话或动作' });
   const input = el('input', { type: 'text', maxlength: String(MAX_INPUT_CHARS), placeholder: `对${heroine.name}说点什么…`, enterkeyhint: 'send', 'aria-label': '输入' });
@@ -54,18 +63,22 @@ export function storyScreen(ctx, { id }) {
     input.placeholder = actionMode ? '描述你的动作，如：递给她一杯热茶' : `对${heroine.name}说点什么…`;
   });
 
-  const root = el('div', { class: `story${s.ambientMotion ? ' alive' : ''}` }, stage.root, topbar, hud, el('div', { class: 'ai-badge stage-label', text: cfg.compliance.aiLabel }), el('div', { class: 'spacer' }), dialog.root, inputbar);
+  const root = el('div', { class: `story${s.ambientMotion ? ' alive' : ''}` }, stage.root, topbar, hud, el('div', { class: 'ai-badge stage-label', text: cfg.compliance.aiLabel }), el('div', { class: 'spacer' }), dialog.root, chips.root, inputbar);
 
   let busy = true;
   const msPerChar = () => cfg.ui.textSpeeds[s.textSpeed] ?? cfg.ui.textSpeeds.normal;
+  const balanceText = () => {
+    const b = turns.balance(save);
+    return b === null || b === undefined ? '—' : String(b);
+  };
 
   function refreshHud(animateFrom) {
     const info = stageInfo(hs.affection, stages);
     stageName.textContent = info.stage.name;
     mbarFill.style.width = `${Math.round(info.progress * 100)}%`;
     val.textContent = String(hs.affection);
-    turnsVal.textContent = String(wallet.balance(save.wallet));
-    epLabel.textContent = `EPISODE ${hs.episode.index}`;
+    turnsVal.textContent = balanceText();
+    epLabel.textContent = story ? `${story.title} · EP ${hs.episode.index}` : `EPISODE ${hs.episode.index}`;
     epTitle.textContent = `第${hs.episode.index}话 · ${hs.episode.title}`;
     if (animateFrom !== undefined && animateFrom !== hs.affection) {
       const d = hs.affection - animateFrom;
@@ -82,31 +95,34 @@ export function storyScreen(ctx, { id }) {
     busy = v;
     inputbar.classList.toggle('locked', v);
     sendBtn.disabled = v;
+    chips.setEnabled(!v);
   }
 
   async function play(beats, { sceneTag, moodTag } = {}) {
     if (sceneTag) stage.setScene(sceneTag);
     if (moodTag) stage.setMood(moodTag);
-    await dialog.play(beats, heroine, { msPerChar: msPerChar(), holdLast: true });
+    await dialog.play(beats, heroine, { msPerChar: msPerChar(), holdLast: true, onBeat: (b) => b.type === 'scene' && stage.setScene(b.sceneTag) });
   }
 
   async function playHeartEvent(ev) {
     await celebrate({ stageName: ev.stageName, eventTitle: ev.title });
     const prevScene = stage.sceneTag;
     stage.setScene(ev.sceneTag);
-    await stage.setFigure([ev.image, heroine.portrait]);
+    await stage.setFigure([ev.image, heroine.portrait, heroine.portraitFallback]);
     await dialog.play(ev.beats, heroine, { msPerChar: msPerChar() });
     toast(el('span', {}, '已收录至回忆相册：', el('b', { text: `「${ev.title}」` })));
-    await stage.setFigure([heroine.portrait]);
+    await stage.setFigure([heroine.portrait, heroine.portraitFallback]);
     stage.setScene(prevScene);
   }
 
-  async function outOfTurns(forced = true) {
-    const left = wallet.adsLeft(save.wallet);
-    const bal = wallet.balance(save.wallet);
+  /** Refill flow: shown when turns run out (locally, or when the server says they are exhausted). */
+  async function outOfTurns(forced = true, info = null) {
+    const left = Number.isFinite(info?.adsLeft) ? Math.min(info.adsLeft, turns.adsLeft(save)) : turns.adsLeft(save);
+    const bal = balanceText();
+    const server = turns.authority === 'server';
     await modal({
       title: forced ? '今日次数已用完' : `剩余次数 ${bal}`,
-      body: `每日免费 ${cfg.economy.dailyFreeTurns} 次，零点刷新。\n观看一段短视频可获得 ${cfg.economy.adRewardTurns} 次（今日还可 ${left} 次）。`,
+      body: `${server ? '对话次数由服务器统一结算。' : ''}每日免费 ${cfg.economy.dailyFreeTurns} 次，零点刷新。\n观看一段短视频可获得 ${cfg.economy.adRewardTurns} 次（今日还可 ${left} 次）。`,
       actions: [
         ...(left > 0
           ? [
@@ -116,7 +132,7 @@ export function storyScreen(ctx, { id }) {
                 value: 'ad',
                 onClick: async (btn) => {
                   btn.textContent = '视频播放中…';
-                  const r = await wallet.grantFromAd(save.wallet, ctx.ads, 'turns');
+                  const r = await turns.grantFromAd(save, ctx.ads, 'turns', { backend: ctx.backend, playerId: ctx.playerId });
                   ctx.persist();
                   refreshHud();
                   if (r.ok) toast(el('span', {}, '获得 ', el('b', { text: `${r.granted}` }), ' 次对话机会'));
@@ -130,24 +146,30 @@ export function storyScreen(ctx, { id }) {
     });
   }
 
-  async function send() {
+  /** Send typed input, or a tapped suggestion chip (`preset`). */
+  async function send(preset) {
     if (busy) return;
-    let text = input.value.trim();
+    const fromChip = typeof preset === 'string';
+    let text = fromChip ? preset.trim() : input.value.trim();
     if (!text) return;
-    if (actionMode && !/^[（(]/.test(text)) text = `（${text}）`;
+    if (!fromChip && actionMode && !/^[（(]/.test(text)) text = `（${text}）`;
     lock(true);
+    chips.clear();
     const before = hs.affection;
+    const typed = input.value;
     input.value = '';
     dialog.thinking(`${heroine.name}正在想该怎么回应你`);
-    const [res] = await Promise.all([engine.sendTurn(save, id, text), wait(350)]);
+    const [res] = await Promise.all([engine.sendTurn(save, id, text, opts), wait(350)]);
     if (!res.ok) {
+      input.value = fromChip ? typed : text;
+      if (!fromChip) chips.set(hs.lastSuggestions);
+      else chips.set([text, ...(hs.lastSuggestions || []).filter((x) => x !== text)]);
       if (res.error === 'NO_TURNS') {
-        input.value = text;
+        refreshHud();
         await play([{ type: 'narration', text: `${heroine.name}安静地等着你。今天的对话次数已经用完了。` }]);
         lock(false);
-        return outOfTurns(true);
+        return outOfTurns(true, res.info);
       }
-      input.value = text;
       toast('信号不太好，这次没有扣除次数，请再试一次');
       await play([{ type: 'narration', text: `${heroine.name}似乎没听清，微微侧过头看着你。` }]);
       return lock(false);
@@ -168,6 +190,7 @@ export function storyScreen(ctx, { id }) {
       await play([{ type: 'narration', text: `第${res.episode.opened.index}话「${res.episode.opened.title}」。${res.episode.opened.hook || ''}` }]);
       ctx.bus.emit(EV.EPISODE_OPENED, { id, episode: res.episode.opened });
     }
+    chips.set(res.suggestions);
     lock(false);
   }
 
@@ -178,7 +201,7 @@ export function storyScreen(ctx, { id }) {
     });
   }
 
-  sendBtn.addEventListener('click', send);
+  sendBtn.addEventListener('click', () => send());
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) send();
   });
@@ -192,9 +215,11 @@ export function storyScreen(ctx, { id }) {
         'div',
         { class: 'menu-list' },
         cfg.features.backlog ? item('对话记录', 'log', openLog) : null,
-        item('回忆相册', 'gallery', () => ctx.nav('gallery', { id })),
-        item('设置', 'gear', () => ctx.nav('settings', { from: 'story', id })),
-        item('返回角色选择', 'back', () => ctx.nav('select', {}, { dir: 'back' })),
+        story ? item('故事详情与身份', 'spark', () => ctx.nav('storyDetail', { storyId: story.id }, { dir: 'back' })) : null,
+        item(`${heroine.name}的档案`, 'heartLine', () => ctx.nav('profile', { id, from: story ? 'story' : undefined, storyId: story?.id })),
+        item('回忆相册', 'gallery', () => ctx.nav('gallery', { id, from: 'story', storyId: story?.id })),
+        item('设置', 'gear', () => ctx.nav('settings', { from: 'story', id, storyId: story?.id })),
+        item('返回故事书架', 'back', () => ctx.nav('home', {}, { dir: 'back' })),
         el('div', { class: 'notice', style: { textAlign: 'center' }, text: `${cfg.compliance.aiDisclaimer}${ctx.llm.mode === 'mock' ? '（当前为离线模拟模式）' : ''}` }),
       ),
     );
@@ -217,17 +242,27 @@ export function storyScreen(ctx, { id }) {
     el: root,
     async onEnter() {
       refreshHud();
-      const g = wallet.refreshDaily(save.wallet);
-      if (g.free) toast(el('span', {}, '今日免费次数 ', el('b', { text: `+${g.free}` })));
-      const intro = engine.enter(save, id);
+      const g = ctx.wallet.refreshDaily(save.wallet);
+      if (g.free && turns.authority === 'local') toast(el('span', {}, '今日免费次数 ', el('b', { text: `+${g.free}` })));
+      const intro = engine.enter(save, id, opts);
       ctx.persist();
-      if (intro.kind === 'opening') {
+      if (intro.kind === 'prologue') {
         await wait(400);
-        toast(el('span', {}, '初次相遇 ·', el('b', { text: `「${intro.title}」` })));
-      } else if (intro.kind === 'greeting') {
-        toast(el('span', {}, el('b', { text: '今日问候' }), ' · 今天第一次聊天额外 +', String(cfg.affection.dailyFirstChatBonus), ' 好感'));
+        toast(el('span', {}, '序章 ·', el('b', { text: `《${story.title}》` })));
+        await play(intro.beats, { sceneTag: intro.sceneTag, moodTag: intro.moodTag });
+        await waitTapOnDialog();
+        await play([{ type: 'narration', text: '—— 序章完。接下来，你想说什么、做什么都可以。——' }]);
+      } else {
+        if (intro.kind === 'opening') {
+          await wait(400);
+          toast(el('span', {}, '初次相遇 ·', el('b', { text: `「${intro.title}」` })));
+        } else if (intro.kind === 'greeting') {
+          toast(el('span', {}, el('b', { text: '今日问候' }), ' · 今天第一次聊天额外 +', String(cfg.affection.dailyFirstChatBonus), ' 好感'));
+        }
+        await play(intro.beats, { sceneTag: intro.sceneTag, moodTag: intro.moodTag });
       }
-      await play(intro.beats, { sceneTag: intro.sceneTag, moodTag: intro.moodTag });
+      refreshHud();
+      chips.set(intro.suggestions);
       lock(false);
     },
     onLeave() {

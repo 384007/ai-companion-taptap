@@ -45,11 +45,22 @@ export function heroineCompletion(heroine, hs, stages) {
   return { got, total: items.length, pct: items.length ? Math.round((got / items.length) * 100) : 0 };
 }
 
+/**
+ * Gallery unlocks are per heroine across every thread: the character-mode thread
+ * (save.heroines[id]) and all story-mode threads of her stories (save.stories[*]).
+ * Returns an hs-like { unlocked } object, or undefined when she was never met.
+ */
+export function heroineUnlocks(save, heroineId) {
+  const threads = [save?.heroines?.[heroineId], ...Object.values(save?.stories || {}).filter((t) => t?.heroineId === heroineId)].filter(Boolean);
+  if (!threads.length) return undefined;
+  return { unlocked: [...new Set(threads.flatMap((t) => t.unlocked || []))] };
+}
+
 export function overallCompletion(heroines, save, stages) {
   let got = 0;
   let total = 0;
   for (const h of heroines) {
-    const c = heroineCompletion(h, save.heroines[h.id], stages);
+    const c = heroineCompletion(h, heroineUnlocks(save, h.id), stages);
     got += c.got;
     total += c.total;
   }

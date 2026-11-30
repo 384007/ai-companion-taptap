@@ -43,17 +43,24 @@ export function createDialogBox({ aiLabel }) {
   return {
     root,
     show,
-    /** Play beats. With holdLast, resolves once the last beat is fully typed (box stays up for input). */
+    /**
+     * Play beats. With holdLast, resolves once the last beat is fully typed (box stays up for input).
+     * `{ type: 'scene', sceneTag }` beats show nothing; they are handed to onBeat (the stage switches).
+     */
     async play(beats, heroine, { msPerChar = 38, holdLast = false, onBeat } = {}) {
+      let lastText = -1;
+      beats.forEach((b, i) => b.type !== 'scene' && (lastText = i));
       for (let i = 0; i < beats.length; i++) {
         onBeat?.(beats[i], i);
+        if (beats[i].type === 'scene') continue;
         await show(beats[i], heroine, msPerChar);
-        const last = i === beats.length - 1;
+        const last = i === lastText;
         if (last && holdLast) {
           next.classList.remove('show');
           return;
         }
         await waitTap();
+        if (last) return;
       }
     },
     thinking(label) {

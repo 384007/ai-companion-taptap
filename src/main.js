@@ -1,22 +1,39 @@
 /**
- * Bootstrap: wires config -> core -> llm -> story -> economy -> compliance -> UI.
+ * Bootstrap: wires config -> core -> net -> llm -> story -> economy -> compliance -> UI.
  * This is the only module that knows about every layer.
+ *
+ * Boot order (V2, online):
+ *   1. player identity (anonymous UUID, local) -> backend adapter (live gateway or mock)
+ *   2. content registry: bundled heroines/stories + the cached remote registry
+ *   3. local save (migrated) -> engine
+ *   4. in the background while the splash shows: fetch the remote registry and the cloud save,
+ *      keep the newer save by updatedAt. The splash waits for this (bounded by backend.timeoutMs).
  */
-import { CONFIG } from './config.js';
+import { CONFIG, resolveTurnsAuthority } from './config.js';
 import { createEventBus, EV } from './core/eventBus.js';
 import { createSaveSystem, getBrowserStorage } from './core/save.js';
 import { SAVE_VERSION, MIGRATIONS, createDefaultSave } from './core/schema.js';
+import { createAuthProvider } from './net/auth.js';
+import { createBackend } from './net/backend.js';
+import { createCloudSync, replaceInPlace } from './net/cloudSync.js';
 import { createLLM } from './llm/index.js';
 import { createStoryEngine } from './story/engine.js';
+import { createRegistry } from './story/registry.js';
 import { validateHeroine } from './story/heroineSchema.js';
+import { validateStory } from './story/storySchema.js';
 import { createWallet } from './economy/wallet.js';
+import { createTurnsGate } from './economy/turns.js';
 import { createAdsProvider } from './economy/ads.js';
 import { createFilters } from './compliance/filter.js';
 import { createSessionTimer } from './compliance/sessionTimer.js';
-import { HEROINES, getHeroine } from './data/heroines/index.js';
+import { HEROINES } from './data/heroines/index.js';
+import { STORIES } from './data/stories/index.js';
 import { createApp } from './ui/app.js';
 import { initOverlays, modal } from './ui/components/overlays.js';
 import { splashScreen } from './ui/screens/splash.js';
+import { homeScreen } from './ui/screens/home.js';
+import { storyDetailScreen } from './ui/screens/storyDetail.js';
+import { identityScreen } from './ui/screens/identity.js';
 import { selectScreen } from './ui/screens/select.js';
 import { profileScreen } from './ui/screens/profile.js';
 import { storyScreen } from './ui/screens/story.js';
@@ -25,14 +42,29 @@ import { settingsScreen } from './ui/screens/settings.js';
 
 const cfg = CONFIG;
 const bus = createEventBus();
+const storage = getBrowserStorage();
+const stageCount = cfg.affection.stages.length;
 
+// 1. identity + backend
+const auth = createAuthProvider({ storage, key: cfg.backend.playerIdKey });
+const { playerId } = auth.initSync();
+const backend = createBackend(cfg, { getPlayerId: () => auth.getPlayerId(), storage });
+
+// 2. content registry
+const registry = createRegistry({ heroines: HEROINES, stories: STORIES, stageCount, storage, cacheKey: cfg.backend.registryCacheKey });
+registry.loadCache();
 for (const h of HEROINES) {
-  const errs = validateHeroine(h, cfg.affection.stages.length);
+  const errs = validateHeroine(h, stageCount);
   if (errs.length) console.warn(`[heroine:${h.id}]`, errs);
 }
+for (const s of STORIES) {
+  const errs = validateStory(s, { getHeroine: registry.getHeroine });
+  if (errs.length) console.warn(`[story:${s.id}]`, errs);
+}
 
+// 3. local save + engine
 const saves = createSaveSystem({
-  storage: getBrowserStorage(),
+  storage,
   key: cfg.app.saveKey,
   version: SAVE_VERSION,
   migrations: MIGRATIONS,
@@ -43,8 +75,14 @@ const save = saves.load();
 
 const wallet = createWallet(cfg.economy);
 wallet.refreshDaily(save.wallet);
-const llm = createLLM(cfg, { onStatus: (s) => bus.emit(EV.LLM_STATUS, s) });
-const engine = createStoryEngine({ cfg, llm, wallet, filters: createFilters(cfg.compliance), getHeroine });
+const turns = createTurnsGate({ authority: resolveTurnsAuthority(cfg), wallet, cost: cfg.economy.costPerMessage });
+const llm = createLLM(cfg, {
+  onStatus: (s) => bus.emit(EV.LLM_STATUS, s),
+  headers: () => auth.headers(),
+  onMeta: ({ turnsRemaining }) => turns.noteServerBalance(turnsRemaining),
+});
+const engine = createStoryEngine({ cfg, llm, wallet, turns, filters: createFilters(cfg.compliance), getHeroine: registry.getHeroine, getStory: registry.getStory });
+const sync = createCloudSync({ backend, getPlayerId: () => auth.getPlayerId(), saves, version: SAVE_VERSION, debounceMs: cfg.backend.saveDebounceMs, onStatus: (s) => bus.emit(EV.SYNC, s) });
 
 const SESSION_KEY = 'lalxs.session';
 let initialActiveMs = 0;
@@ -59,6 +97,22 @@ const timer = createSessionTimer({
   onRemind: ({ minutes }) => bus.emit(EV.REST_REMINDER, { minutes }),
 });
 
+// 4. online boot (runs while the splash is on screen)
+async function onlineBoot() {
+  const [reg, boot] = await Promise.all([registry.sync(backend), sync.boot(save)]);
+  if (boot.source === 'cloud') replaceInPlace(save, boot.save);
+  wallet.refreshDaily(save.wallet);
+  if (reg.ok) bus.emit(EV.REGISTRY, reg.report);
+  if (saves.lastMigrationSteps.length) console.info('[save] migrated', saves.lastMigrationSteps.join(', '));
+  console.info(`[sync] save from ${boot.source} (${boot.reason}), status ${boot.status}; registry ${registry.version}`);
+  const added = reg.ok ? reg.report.heroines.added.length : 0;
+  let msg = '';
+  if (boot.source === 'cloud') msg = '已从云端恢复存档';
+  else if (boot.reason === 'offline' && backend.mode === 'live') msg = '网络不可用，本次进度仅保存在本机';
+  if (added) msg = `${msg ? `${msg} · ` : ''}新增 ${added} 位角色`;
+  return { boot, registry: reg, toast: msg };
+}
+
 let writeTimer = 0;
 const ctx = {
   cfg,
@@ -67,21 +121,45 @@ const ctx = {
   engine,
   llm,
   wallet,
+  turns,
   ads: createAdsProvider(cfg.economy),
   timer,
-  heroines: HEROINES,
-  getHeroine,
+  registry,
+  backend,
+  auth,
+  playerId,
+  sync,
+  get heroines() {
+    return registry.heroines();
+  },
+  get stories() {
+    return registry.stories();
+  },
+  getHeroine: registry.getHeroine,
+  getStory: registry.getStory,
+  storyForHeroine: registry.storyForHeroine,
+  /** Call after every meaningful mutation: stamps updatedAt, writes locally, debounce-uploads. */
   persist() {
+    save.updatedAt = Date.now();
     clearTimeout(writeTimer);
     writeTimer = setTimeout(() => saves.write(save), 120);
+    sync.schedule(save);
   },
+  ready: null,
   nav: null,
 };
+ctx.ready = onlineBoot().catch((err) => {
+  console.warn('[boot] online boot failed', err);
+  return null;
+});
 
 const root = document.getElementById('app');
 initOverlays(root);
 const app = createApp(root, ctx, {
   splash: splashScreen,
+  home: homeScreen,
+  storyDetail: storyDetailScreen,
+  identity: identityScreen,
   select: selectScreen,
   profile: profileScreen,
   story: storyScreen,
@@ -98,11 +176,16 @@ bus.on(EV.REST_REMINDER, ({ minutes }) => {
   });
 });
 
+const flushAll = () => {
+  clearTimeout(writeTimer);
+  saves.write(save);
+  sync.flush(save, { keepalive: true });
+};
 timer.start({ intervalMs: 15000 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     timer.pause();
-    saves.write(save);
+    flushAll();
   } else timer.resume();
 });
 setInterval(() => {
@@ -112,9 +195,8 @@ setInterval(() => {
     /* ignore */
   }
 }, 15000);
-globalThis.addEventListener?.('pagehide', () => saves.write(save));
+globalThis.addEventListener?.('pagehide', flushAll);
 
 app.nav('splash', {}, { dir: 'fade' });
 
-if (saves.lastMigrationSteps.length) console.info('[save] migrated', saves.lastMigrationSteps.join(', '));
-console.info(`[${cfg.app.title}] v${cfg.app.version} · LLM mode: ${llm.mode}`);
+console.info(`[${cfg.app.title}] v${cfg.app.version} · LLM ${llm.mode} · backend ${backend.mode} · turns ${turns.authority} · player ${playerId.slice(0, 8)}`);

@@ -46,4 +46,6 @@ export const EV = {
   REST_REMINDER: 'compliance:rest-reminder',
   LLM_STATUS: 'llm:status',
   UNLOCK: 'gallery:unlock',
+  SYNC: 'net:sync-status',
+  REGISTRY: 'net:registry-updated',
 };

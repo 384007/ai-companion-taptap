@@ -1,20 +1,31 @@
+/**
+ * Heroine carousel — secondary tab since V2. Picking a heroine jumps to her (flagship) story;
+ * her profile (and character-mode free chat) stays one tap away.
+ */
 import { el, icon } from '../dom.js';
 import { createPortrait } from '../components/portrait.js';
-import { stageInfo } from '../../story/affection.js';
+import { createTabs } from '../components/tabs.js';
 import { overallCompletion } from '../../story/gallery.js';
+import { relationOf } from '../../story/progress.js';
 
 export function selectScreen(ctx) {
   const { cfg, heroines, save } = ctx;
   const stages = cfg.affection.stages;
   const overall = overallCompletion(heroines, save, stages);
+  const toStory = (h) => {
+    const story = ctx.storyForHeroine(h.id);
+    if (story) ctx.nav('storyDetail', { storyId: story.id });
+    else ctx.nav('profile', { id: h.id });
+  };
 
   const cards = heroines.map((h) => {
-    const hs = save.heroines[h.id];
-    const aff = hs?.affection ?? 0;
-    const st = stageInfo(aff, stages);
+    const rel = relationOf(save, h.id, stages);
+    const hs = rel?.thread;
+    const aff = rel?.affection ?? 0;
+    const st = { stage: rel?.stage || stages[0] };
     const card = el(
       'button',
-      { class: 'h-card', 'aria-label': `${h.name}，${h.job}`, on: { click: () => (card.classList.contains('current') ? ctx.nav('profile', { id: h.id }) : card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })) } },
+      { class: 'h-card', 'aria-label': `${h.name}，${h.job}`, on: { click: () => (card.classList.contains('current') ? toStory(h) : card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })) } },
       createPortrait(h),
       el('div', { class: 'shade' }),
       el('div', { class: 'no', text: `No.${String(h.no).padStart(2, '0')}` }),
@@ -33,16 +44,19 @@ export function selectScreen(ctx) {
 
   const dots = el('div', { class: 'dots' }, heroines.map(() => el('i')));
   const track = el('div', { class: 'select-track' }, cards);
-  const cta = el('button', { class: 'btn btn-gold', text: '查看档案' });
+  const cta = el('button', { class: 'btn btn-gold', text: '进入她的故事' });
+  const profileBtn = el('button', { class: 'btn btn-ghost', text: '档案' });
   let currentIdx = Math.max(0, heroines.findIndex((h) => h.id === save.lastHeroineId));
 
   function markCurrent(i) {
     currentIdx = i;
     cards.forEach((c, k) => c.classList.toggle('current', k === i));
     [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
-    cta.textContent = `查看 ${heroines[i].name} 的档案`;
+    const story = ctx.storyForHeroine(heroines[i].id);
+    cta.textContent = story ? `进入《${story.title}》` : `查看 ${heroines[i].name} 的档案`;
   }
-  cta.addEventListener('click', () => ctx.nav('profile', { id: heroines[currentIdx].id }));
+  cta.addEventListener('click', () => toStory(heroines[currentIdx]));
+  profileBtn.addEventListener('click', () => ctx.nav('profile', { id: heroines[currentIdx].id }));
 
   let raf = 0;
   track.addEventListener('scroll', () => {
@@ -66,12 +80,13 @@ export function selectScreen(ctx) {
       'div',
       { class: 'header' },
       el('div', { class: 'grow' }, el('div', { class: 'h-title', text: '选择你的心动对象' }), el('div', { class: 'h-sub', text: `回忆收集 ${overall.got}/${overall.total} · ${overall.pct}%` })),
-      el('button', { class: 'icon-btn', 'aria-label': '回忆相册', html: '', on: { click: () => ctx.nav('gallery', { id: heroines[currentIdx].id }) } }, icon('gallery')),
-      el('button', { class: 'icon-btn', 'aria-label': '设置', on: { click: () => ctx.nav('settings') } }, icon('gear')),
+      el('button', { class: 'icon-btn', 'aria-label': '回忆相册', html: '', on: { click: () => ctx.nav('gallery', { id: heroines[currentIdx].id, from: 'select' }) } }, icon('gallery')),
+      el('button', { class: 'icon-btn', 'aria-label': '设置', on: { click: () => ctx.nav('settings', { from: 'select' }) } }, icon('gear')),
     ),
+    createTabs(ctx, 'select'),
     track,
     dots,
-    el('div', { class: 'select-foot' }, cta),
+    el('div', { class: 'select-foot' }, profileBtn, cta),
   );
 
   return {

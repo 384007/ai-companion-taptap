@@ -1,6 +1,6 @@
 /**
  * Defensive structured-response parser.
- * Expected: { narration, dialogue:[{who,text}], affectionDelta, sceneTag, moodTag, episodeSummary?, flagsSet?[] }
+ * Expected: { narration, dialogue:[{who,text}], affectionDelta, sceneTag, moodTag, episodeSummary?, flagsSet?[], suggestions?[] }
  *
  * Pipeline: strip code fences -> isolate outer object -> JSON.parse -> string-aware repair -> field regex
  * salvage -> raw text as narration (with "名字：台词" lines lifted into dialogue).
@@ -125,7 +125,9 @@ function salvageFields(s) {
   let m;
   while ((m = dRe.exec(s))) dialogue.push({ who: m[1], text: m[2] });
   if (narration === undefined && !dialogue.length) return null;
-  return { narration, dialogue, affectionDelta: num('affectionDelta'), sceneTag: str('sceneTag'), moodTag: str('moodTag') };
+  const sug = s.match(/["']?suggestions["']?\s*[:：]\s*\[([^\]]*)/);
+  const suggestions = sug ? [...sug[1].matchAll(/["“']([^"”']+)["”']/g)].map((x) => x[1]) : undefined;
+  return { narration, dialogue, affectionDelta: num('affectionDelta'), sceneTag: str('sceneTag'), moodTag: str('moodTag'), suggestions };
 }
 
 /** Plain text fallback: "名字：台词" lines become dialogue, the rest narration. */
@@ -174,9 +176,36 @@ function toFlags(v) {
   return String(v).split(/[,，]/).map((s) => s.trim()).filter(Boolean);
 }
 
+export const SUGGESTIONS_MAX = 5; // parse a few spares; the engine filters and shows at most 3
+export const SUGGESTION_MAX_CHARS = 30;
+
+/**
+ * Suggested replies: 2-3 short first-person lines (up to SUGGESTIONS_MAX are kept as candidates). Accepts an array of strings or {text}/{label}
+ * objects, or a newline/"|" separated string. Absent or malformed -> [].
+ */
+export function toSuggestions(v) {
+  if (v === undefined || v === null || v === '') return [];
+  let list = v;
+  if (typeof v === 'string') list = v.split(/\n+|[|｜]/);
+  if (!Array.isArray(list)) list = [list];
+  const out = [];
+  for (const x of list) {
+    let t = typeof x === 'string' ? x : x && typeof x === 'object' ? x.text ?? x.label ?? x.content ?? '' : '';
+    t = String(t)
+      .replace(/^\s*(?:\d+[.、)]|[-*•])\s*/, '')
+      .replace(/^[「“"](.*)[」”"]$/, '$1')
+      .trim();
+    if (!t) continue;
+    if (t.length > SUGGESTION_MAX_CHARS) t = t.slice(0, SUGGESTION_MAX_CHARS - 1) + '…';
+    if (!out.includes(t)) out.push(t);
+    if (out.length >= SUGGESTIONS_MAX) break;
+  }
+  return out;
+}
+
 /**
  * @returns {{narration:string, dialogue:{who:string,text:string}[], affectionDelta:number, sceneTag:string,
- *            moodTag:string, episodeSummary:string, flagsSet:string[], source:'json'|'repaired'|'salvaged'|'text'}}
+ *            moodTag:string, episodeSummary:string, flagsSet:string[], suggestions:string[], source:'json'|'repaired'|'salvaged'|'text'}}
  */
 export function parseStoryResponse(raw, { heroineName = '' } = {}) {
   const text = String(raw ?? '');
@@ -200,6 +229,7 @@ export function parseStoryResponse(raw, { heroineName = '' } = {}) {
     moodTag: String(obj.moodTag ?? obj.mood ?? '').trim(),
     episodeSummary: String(obj.episodeSummary ?? '').trim(),
     flagsSet: toFlags(obj.flagsSet ?? obj.flags),
+    suggestions: toSuggestions(obj.suggestions ?? obj.replies ?? obj.options),
     source,
   };
   if (!result.narration && !result.dialogue.length) {

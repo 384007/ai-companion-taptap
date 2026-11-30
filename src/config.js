@@ -6,7 +6,8 @@
  *
  * Override order (later wins):
  *   1. DEFAULTS below
- *   2. Vite env vars at build time (VITE_LLM_BASE_URL, VITE_LLM_API_KEY, VITE_LLM_MODELS, VITE_LLM_MODE)
+ *   2. Vite env vars at build time (VITE_LLM_BASE_URL, VITE_LLM_API_KEY, VITE_LLM_MODELS, VITE_LLM_MODE,
+ *      VITE_BACKEND_BASE_URL, VITE_BACKEND_MODE)
  *   3. globalThis.__LALXS_CONFIG__ (deep-merged), e.g. injected by a <script> in game/index.html
  *      at TapTap packaging time, so the backend can be changed without a rebuild.
  */
@@ -15,7 +16,7 @@ const DEFAULTS = {
   app: {
     title: '恋爱练习生',
     subtitle: 'LOVE TRAINEE',
-    version: '1.0.0',
+    version: '2.0.0',
     saveKey: 'lalxs.save',
     designWidth: 390,
     designHeight: 844,
@@ -38,6 +39,31 @@ const DEFAULTS = {
     mockLatencyMs: 650, // simulated thinking time in mock mode (UI only; tests use 0)
   },
 
+  /**
+   * Online backend (V2): player identity, cloud saves, remote heroine/story registry.
+   * The gateway is the same host as the LLM proxy unless `baseUrl` is set explicitly, and the
+   * gateway token is `llm.apiKey` unless `token` is set. See README "API contract".
+   *   GET  {baseUrl}/v1/heroines            -> { version, heroines: [...], stories?: [...] }
+   *   GET  {baseUrl}/v1/saves/{playerId}    -> save JSON | 404
+   *   PUT  {baseUrl}/v1/saves/{playerId}    <- full versioned save
+   *   POST {baseUrl}/v1/wallet/{playerId}/ad-reward  (optional; 404 is tolerated)
+   * Every request carries the header X-Player-Id.
+   */
+  backend: {
+    /** 'auto' = live when a base URL is available (backend.baseUrl or llm.baseUrl), otherwise mock. */
+    mode: 'auto', // 'auto' | 'live' | 'mock'
+    baseUrl: '', // empty -> falls back to llm.baseUrl
+    token: '', // empty -> falls back to llm.apiKey (sent as Authorization: Bearer)
+    timeoutMs: 6000, // per request; boot waits at most this long before going offline
+    saveDebounceMs: 1500, // cloud upload debounce after a meaningful mutation
+    mockLatencyMs: 120, // simulated latency of the mock backend (UI only; tests use 0)
+    playerIdKey: 'lalxs.playerId',
+    registryCacheKey: 'lalxs.registry',
+    mockServerKey: 'lalxs.mockServer', // where the mock backend keeps its "cloud" in the browser
+    /** Turn economy authority: 'auto' = server-checked when both backend and LLM are live. */
+    turnsAuthority: 'auto', // 'auto' | 'local' | 'server'
+  },
+
   story: {
     recentTurnsVerbatim: 12, // tier (a)
     storedTurnsMax: 40, // verbatim turns kept in the save (older ones live on as summaries)
@@ -55,11 +81,11 @@ const DEFAULTS = {
     max: 100,
     /** 5 stages. `min` is the threshold; crossing upward triggers that stage's heart event. */
     stages: [
-      { id: 'stranger', name: '初识', min: 0 },
-      { id: 'familiar', name: '熟悉', min: 20 },
-      { id: 'heartbeat', name: '心动', min: 40 },
-      { id: 'ambiguous', name: '暧昧', min: 60 },
-      { id: 'lover', name: '恋人', min: 80 },
+      { id: 'stranger', name: '初识', min: 0, desc: '刚刚认识。她礼貌、客气，保持着社交距离。' },
+      { id: 'familiar', name: '熟悉', min: 20, desc: '她记住了你。会主动聊起自己的日常，偶尔开个玩笑。' },
+      { id: 'heartbeat', name: '心动', min: 40, desc: '她开始在意你的情绪，也会露出不轻易示人的一面。' },
+      { id: 'ambiguous', name: '暧昧', min: 60, desc: '彼此心照不宣。一句话、一个眼神都带着试探。' },
+      { id: 'lover', name: '恋人', min: 80, desc: '你们确认了心意。她愿意把秘密和未来都交给你。' },
     ],
     llmDeltaMin: -3,
     llmDeltaMax: 5,
@@ -133,10 +159,12 @@ function envOverrides() {
   } catch {
     env = {};
   }
-  const o = { llm: {} };
+  const o = { llm: {}, backend: {} };
   if (env.VITE_LLM_BASE_URL) o.llm.baseUrl = env.VITE_LLM_BASE_URL;
   if (env.VITE_LLM_API_KEY) o.llm.apiKey = env.VITE_LLM_API_KEY;
   if (env.VITE_LLM_MODE) o.llm.mode = env.VITE_LLM_MODE;
+  if (env.VITE_BACKEND_BASE_URL) o.backend.baseUrl = env.VITE_BACKEND_BASE_URL;
+  if (env.VITE_BACKEND_MODE) o.backend.mode = env.VITE_BACKEND_MODE;
   if (env.VITE_LLM_MODELS) {
     o.llm.models = String(env.VITE_LLM_MODELS)
       .split(',')
@@ -166,6 +194,25 @@ export function resolveLlmMode(cfg) {
   const ready = Boolean(cfg.llm.baseUrl) && cfg.llm.models.length > 0;
   if (cfg.llm.mode === 'live') return ready ? 'live' : 'mock';
   return ready ? 'live' : 'mock';
+}
+
+/** Effective backend base URL (backend.baseUrl, else the LLM gateway). */
+export function backendBaseUrl(cfg) {
+  return String(cfg.backend?.baseUrl || cfg.llm.baseUrl || '').trim();
+}
+
+/** Resolved backend mode: 'live' talks to the gateway, 'mock' uses the in-process mock backend. */
+export function resolveBackendMode(cfg) {
+  const mode = cfg.backend?.mode || 'auto';
+  if (mode === 'mock') return 'mock';
+  return backendBaseUrl(cfg) ? 'live' : 'mock';
+}
+
+/** Who decides whether a chat turn may be spent: the local wallet or the server. */
+export function resolveTurnsAuthority(cfg) {
+  const a = cfg.backend?.turnsAuthority || 'auto';
+  if (a === 'local' || a === 'server') return a;
+  return resolveBackendMode(cfg) === 'live' && resolveLlmMode(cfg) === 'live' ? 'server' : 'local';
 }
 
 export const CONFIG = buildConfig(globalThis.__LALXS_CONFIG__);

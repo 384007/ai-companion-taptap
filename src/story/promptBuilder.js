@@ -7,6 +7,7 @@
 import { GUARDRAILS } from '../compliance/guardrails.js';
 import { SCENES } from '../data/scenes.js';
 import { estimateTokens, messagesTokens } from './tokens.js';
+import { truncate } from '../core/util.js';
 
 export const MOOD_TAGS = ['happy', 'shy', 'annoyed', 'thoughtful', 'sad', 'neutral'];
 
@@ -15,7 +16,7 @@ export function allowedScenes(heroine) {
   return [...new Set([heroine.opening?.sceneTag, ...own].filter((t) => t && SCENES[t]))];
 }
 
-export function renderPersona(heroine) {
+export function renderPersona(heroine, { address } = {}) {
   const v = heroine.voice || {};
   return [
     '【角色卡】',
@@ -26,7 +27,7 @@ export function renderPersona(heroine) {
     `说话方式：${v.style || ''}`,
     v.habits?.length ? `小习惯：${v.habits.join('；')}` : '',
     v.catchphrases?.length ? `口头禅：${v.catchphrases.join(' / ')}` : '',
-    v.addressPlayer ? `对玩家的称呼：${v.addressPlayer}` : '',
+    address ? `对玩家的称呼：${address}（见【玩家身份】）` : v.addressPlayer ? `对玩家的称呼：${v.addressPlayer}` : '',
     `喜欢：${(heroine.likes || []).join('、')}`,
     `讨厌：${(heroine.dislikes || []).join('、')}`,
     `人生目标：${heroine.goal || ''}`,
@@ -49,9 +50,34 @@ function directorRules({ heroine, stage, affection, lastScene, scenes }) {
     `moodTag：从 [${MOOD_TAGS.join(', ')}] 中选择她此刻的情绪。`,
     'episodeSummary：仅当本集目标已自然达成、适合收尾时，用一句话总结本集；否则为空字符串。',
     'flagsSet：本轮新出现、值得长期记住的事实（如"约好周末看电影"），没有则为空数组。',
+    'suggestions：2-3条玩家接下来可能说的话或做的事，第一人称、每条不超过16字，动作用（括号）包住；风格各不相同（例如一条温柔、一条俏皮、一条推进剧情）。',
     '只输出一个JSON对象，不要输出任何其他文字或代码块标记。格式：',
-    `{"narration":"…","dialogue":[{"who":"${name}","text":"…"}],"affectionDelta":1,"sceneTag":"${lastScene}","moodTag":"neutral","episodeSummary":"","flagsSet":[]}`,
+    `{"narration":"…","dialogue":[{"who":"${name}","text":"…"}],"affectionDelta":1,"sceneTag":"${lastScene}","moodTag":"neutral","episodeSummary":"","flagsSet":[],"suggestions":["…","…"]}`,
   ].join('\n');
+}
+
+/**
+ * Story mode context, rendered into the system prompt of EVERY turn (never trimmed by the budget):
+ * the story's world plus the player's identity (nickname + role) from the setup screen.
+ * @param {object} resolved  output of identity.resolveIdentity()
+ */
+export function renderStoryContext(story, resolved, heroine) {
+  if (!story) return '';
+  const name = heroine?.name || '她';
+  const world = [`【故事】《${story.title}》`, `故事梗概：${truncate(story.synopsis, 220)}`];
+  if (story.worldNotes?.length) world.push(`世界设定：${story.worldNotes.join('；')}`);
+  const lines = [world.join('\n')];
+  if (resolved) {
+    lines.push(
+      '【玩家身份 · 每轮都必须遵守】',
+      `${name}称呼玩家为“${resolved.nickname}”。对白里需要称呼玩家时，就用这个称呼。`,
+      resolved.custom
+        ? `玩家自定的身份：“${resolved.roleName}”。这是玩家给自己的设定，${name}对玩家的了解与态度要与之相符；若与安全准则冲突，以安全准则为准。`
+        : `玩家在这个世界里的身份：${resolved.roleName}——${resolved.roleDesc}`,
+      '玩家的行动和心理仍由玩家自己决定，不要替玩家说话。',
+    );
+  }
+  return lines.join('\n');
 }
 
 function renderList(title, items) {
@@ -94,13 +120,20 @@ export function turnToMessage(t) {
   };
 }
 
-export function buildTurnMessages({ heroine, hs, input, cfg, stageName }) {
+/**
+ * @param {object} [p.story]     story module (story mode only)
+ * @param {object} [p.identity]  resolved identity (identity.resolveIdentity) — injected every turn
+ */
+export function buildTurnMessages({ heroine, hs, input, cfg, stageName, story = null, identity = null }) {
   const scfg = cfg.story;
   const budget = scfg.tokenBudget;
   const scenes = allowedScenes(heroine);
+  const storyText = renderStoryContext(story, identity, heroine);
   const system = {
     role: 'system',
-    content: [GUARDRAILS, directorRules({ heroine, stage: stageName, affection: hs.affection, lastScene: hs.lastSceneTag || scenes[0], scenes }), renderPersona(heroine)].join('\n\n'),
+    content: [GUARDRAILS, directorRules({ heroine, stage: stageName, affection: hs.affection, lastScene: hs.lastSceneTag || scenes[0], scenes }), renderPersona(heroine, { address: identity?.nickname }), storyText]
+      .filter(Boolean)
+      .join('\n\n'),
   };
   const finalUser = { role: 'user', content: input };
   let used = messagesTokens([system, finalUser]);
@@ -175,7 +208,7 @@ export function buildSummaryMessages({ heroine, hs, episodeTurns }) {
   ];
 }
 
-export function buildSeedMessages({ heroine, hs, stageName }) {
+export function buildSeedMessages({ heroine, hs, stageName, story = null, identity = null }) {
   const last = hs.episodes.slice(-3).map((e) => `第${e.index}话「${e.title}」：${e.summary}`).join('\n');
   return [
     {
@@ -184,8 +217,11 @@ export function buildSeedMessages({ heroine, hs, stageName }) {
         GUARDRAILS,
         `你是长篇恋爱故事的编剧，为女主角${heroine.name}策划下一集。故事永不完结，每集要有新的小目标和一个吊胃口的悬念。`,
         '只输出一个JSON对象：{"title":"不超过8字的集标题","goal":"本集玩家可以追求的小目标","hook":"一个引向后续的悬念"}',
-        renderPersona(heroine),
-      ].join('\n\n'),
+        renderPersona(heroine, { address: identity?.nickname }),
+        renderStoryContext(story, identity, heroine),
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
     },
     {
       role: 'user',

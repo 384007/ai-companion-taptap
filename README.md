@@ -1,9 +1,14 @@
-# 恋爱练习生 · AI 陪伴互动故事框架 V1.0
+# 恋爱练习生 · AI 陪伴互动故事框架 V2.0
 
-TapTap H5 (portrait mobile web) framework for an AI companion visual-novel game. The player picks one of 10 heroines, enters her storyline and types anything, whether dialogue or actions. An LLM acts as director and heroine. The engine, not the LLM, tracks affection and story state. Episodes are generated without end, and memory is tiered so the prompt never outgrows its budget.
+TapTap H5 (portrait mobile web) framework for an AI companion visual-novel game. The player opens a **story shelf**, picks a story, sets who they are in her world, watches a scripted prologue, then types anything, whether dialogue or actions. An LLM acts as director and heroine. The engine, not the LLM, tracks affection and story state. Episodes are generated without end, and memory is tiered so the prompt never outgrows its budget.
+
+V2.0 adds two things on top of V1.0:
+
+- **Online.** Anonymous player identity, cloud saves and a server-side heroine/story registry, against the gateway configured in `runtime-config.js`. A mock backend with the same interface runs every flow offline.
+- **Story-first entry.** Home is a shelf of story modules (one flagship story per heroine at launch). Each story has a detail page, a per-story identity setup (nickname + role), a prologue, and suggested-reply chips during free play. The heroine carousel and character-mode free chat from V1 are still there.
 
 - Vanilla JS ES modules, no framework, no runtime dependencies. Vite is the production bundler.
-- Runs fully offline in **mock mode** when no backend is configured.
+- Runs fully offline in **mock mode** (mock LLM + mock backend) when no gateway is configured.
 - All in-game text is Simplified Chinese.
 
 ## Quick start
@@ -23,8 +28,9 @@ The output uses relative paths only (`base: './'`), so `release/taptap-h5/game/`
 ```
 index.html                  entry; loads runtime-config.js then src/main.js
 public/
-  runtime-config.js         packaging-time config overrides (no rebuild needed)
+  runtime-config.js         packaging-time config overrides (no rebuild needed): gateway URL + token
   assets/heroines/          char-01.webp … char-10.webp (+ optional char-XX-h1..h4.webp)
+  assets/stories/           optional story covers story-01.webp …
   assets/scenes/            optional <sceneTag>.webp backgrounds
 src/
   config.js                 THE ONLY place for endpoints, models, economy numbers, filter lists, flags
@@ -33,16 +39,28 @@ src/
     eventBus.js             pub/sub (EV.* event names)
     store.js                observable state container
     save.js                 versioned save system + migration runner, corrupt-save backup
-    schema.js               save schema v3 + MIGRATIONS chain (v1 -> v2 -> v3)
+    schema.js               save schema v4 + MIGRATIONS chain (v1 -> v2 -> v3 -> v4)
     util.js                 day keys, seeded RNG, hashing, capped lists
+  net/                      V2 online layer
+    auth.js                 AuthProvider interface, anonymous UUID provider, TapTap login stub
+    http.js                 URL join, headers (X-Player-Id, Bearer token), fetch with timeout
+    httpBackend.js          Backend INTERFACE + live adapter (registry, saves, ad reward)
+    mockBackend.js          mock adapter, same interface ("cloud" kept in local storage)
+    backend.js              createBackend(cfg): live or mock from config
+    cloudSync.js            boot-time conflict resolution, debounced upload, flush
   llm/
-    openaiProvider.js       POST {baseUrl}/v1/chat/completions
+    openaiProvider.js       POST {baseUrl}/v1/chat/completions (+ X-Player-Id, turns-exhausted detection)
     router.js               ordered models, per-model timeout, retry, cooldown, fallback
     mockProvider.js         persona-aware scripted responder (same interface)
     index.js                createLLM(cfg): picks live or mock from config
   story/
     engine.js               one turn end to end (filter -> spend -> prompt -> LLM -> parse -> affection -> events -> memory -> episode)
-    promptBuilder.js        persona card + story bible + summaries + recent turns under a token budget
+                            story threads, identity, prologue, suggestions
+    registry.js             bundled + remote heroines/stories, merged; the only content source for UI and engine
+    storySchema.js          validator for story data modules
+    identity.js             nickname/role validation, defaults, {{nickname}}/{{role}} templating
+    progress.js             shelf/profile progress summaries
+    promptBuilder.js        persona card + story context + identity + story bible + summaries + recent turns under a token budget
     parser.js               defensive JSON parser (fences, repair, salvage, plain-text fallback)
     affection.js            5 stages, engine-owned delta, anti-spam, daily cap
     episodes.js             infinite episode engine (summary, bible merge, next-episode seed)
@@ -52,10 +70,13 @@ src/
   data/
     heroines/index.js       heroine registry (data layer)
     heroines/char-XX-*.js   one module per heroine
+    stories/index.js        story manifest (data layer)
+    stories/story-XX-*.js   one module per story
     scenes.js               scene tags -> name, image path, CSS gradient fallback, keywords
     beats.js                helpers for scripted beats
   economy/
     wallet.js               daily free turns, first-ever bonus, spend/refund, ad rewards
+    turns.js                turn gate: local wallet (mock) or server-checked (live)
     ads.js                  rewarded-ads provider INTERFACE + stub implementation
   compliance/
     filter.js               input/output keyword filter hooks (lists from config)
@@ -64,14 +85,27 @@ src/
   ui/
     app.js                  screen manager with animated transitions
     dom.js                  element helper + inline SVG icons
-    components/             portrait (fallback), stage (layers/parallax), typewriter, beatPlayer, particles, overlays
-    screens/                splash, select, profile, story, gallery (+ recollection), settings
+    components/             portrait (fallback), stage (layers/parallax), typewriter, beatPlayer, particles, overlays,
+                            suggestions (reply chips), tabs
+    screens/                splash, home (story shelf), storyDetail, identity, select (carousel tab), profile,
+                            story (story mode + character mode), gallery (+ recollection), settings
   styles/main.css           dark luxe theme (charcoal, champagne gold, serif display, glass)
 tests/                      zero-dependency runner + suites
 scripts/                    build-static.mjs, package-taptap.mjs
 ```
 
-Dependencies point one way: `ui → story/economy/compliance → llm/core → config`. Content lives in `data/`. Only `main.js` knows every layer.
+Dependencies point one way: `ui → story/economy/compliance → llm/net/core → config`. Content lives in `data/` and reaches everything else only through `story/registry.js`. Only `main.js` knows every layer.
+
+### Screen flow
+
+```
+splash ──(waits for online boot)──> home: story shelf ──> storyDetail ──> identity (first time, skippable)
+   │                                   │                      │                    │
+   │                                   │ tab 角色              │ cast               v
+   │                                   v                      v                  story (prologue -> free play + chips)
+   │                                 select (carousel) ──> storyDetail
+   │                                   └── 档案 ──> profile ──> story (character mode: V1 free chat)
+```
 
 ## Game systems
 
@@ -85,7 +119,93 @@ Dependencies point one way: `ui → story/economy/compliance → llm/core → co
 | Daily rituals | engine `enter()` | Daily greeting scene per stage, daily free turns, +2 affection on the first chat of the day, 20 bonus turns on first launch |
 | Economy | `economy/` | 30 free turns per day (reset, not stacked), 1 turn per message, refund when the LLM fails, rewarded ad +10 turns up to 5 times per day |
 | Compliance | `compliance/` | "AI生成" badges on portraits, cards, gallery tiles and the dialogue box. AI disclaimer and 健康游戏忠告 on splash and settings. Rest reminders. Input blocklist (blocked input costs no turn and skips the LLM). Output masking. Guardrails in every system prompt |
-| Saves | `core/save.js`, `core/schema.js` | localStorage, falling back to in-memory storage. Migration chain. Unreadable or newer-version saves are backed up to `lalxs.save.corrupt.<ts>`, never silently destroyed |
+| Saves | `core/save.js`, `core/schema.js`, `net/cloudSync.js` | Local cache in localStorage (in-memory fallback) plus the cloud copy. Migration chain. Unreadable or newer-version local saves are backed up to `lalxs.save.corrupt.<ts>`, never silently destroyed |
+| Story mode | `story/engine.js`, `data/stories/` | Per-story thread `save.stories[storyId]`, identity setup, scripted prologue, then free play. Character mode keeps its own thread `save.heroines[id]`. Gallery unlocks are the union of both |
+| Suggested replies | `parser.js`, `engine.js`, `ui/components/suggestions.js` | Optional `suggestions[]` from the LLM, cleaned by the engine (blocklist, no echo, max 3) and shown as chips. Tapping a chip sends it as the player's turn |
+
+## Online architecture
+
+```
+              ┌──────────── client (H5) ─────────────┐
+ local storage│ lalxs.playerId  lalxs.save  lalxs.registry │
+              └──────┬────────────┬────────────┬──────┘
+                 AuthProvider  CloudSync    Registry
+                     │            │            │
+                     └──── Backend adapter ────┘   (live: httpBackend · mock: mockBackend)
+                                  │  every request: X-Player-Id + Authorization: Bearer <gateway token>
+                          gateway (backend.baseUrl, default llm.baseUrl)
+                            ├── GET  /v1/heroines
+                            ├── GET  /v1/saves/{playerId}   PUT /v1/saves/{playerId}
+                            ├── POST /v1/chat/completions    (server-checked turns)
+                            └── POST /v1/wallet/{playerId}/ad-reward   (optional, see below)
+```
+
+Boot order (`src/main.js`):
+
+1. **Identity.** `net/auth.js` reads `lalxs.playerId` or creates a v4 UUID and stores it. The anonymous id is the account until TapTap login is wired (`createTapTapAuthProvider` is an interface + TODO only).
+2. **Registry.** Bundled heroines and stories, then the cached remote payload from the last successful fetch, so offline launches show the same content.
+3. **Local save** (migrated), engine, turn gate.
+4. **While the splash is showing**, the registry fetch and the cloud-save handshake run in parallel. Tapping the splash waits for both, bounded by `backend.timeoutMs` (6 s). Then the shelf opens.
+
+Live or mock is decided by config only: `backend.mode: 'auto'` is live when `backend.baseUrl` or `llm.baseUrl` is set. The gateway token is `backend.token`, falling back to `llm.apiKey`, the same value runtime config already carries.
+
+### API contract as implemented on the client
+
+All paths are relative to the gateway base URL; a trailing `/v1` on the base is tolerated. Every request sends `X-Player-Id: <uuid>`, and `Authorization: Bearer <token>` when a token is configured. Bodies are JSON.
+
+| Call | Request | Success | Other responses |
+| --- | --- | --- | --- |
+| `GET /v1/heroines` | — | `200 { version, heroines: [heroineModule…], stories?: [storyModule…] }` | Non-2xx, malformed body or network error: the client keeps the bundled + cached registry |
+| `GET /v1/saves/{playerId}` | — | `200 <save JSON>` | `404` = no cloud save yet. Network error / timeout = offline session |
+| `PUT /v1/saves/{playerId}` | the full versioned save (`version`, `updatedAt`, …) | any `2xx` (body optional, `{ ok, updatedAt }`) | Failure keeps the upload pending; the next mutation or page-hide retries |
+| `POST /v1/chat/completions` | OpenAI-compatible body (unchanged from V1) | `200 { choices:[{message:{content}}] }`, optional header `X-Turns-Remaining: <n>` | **Turns exhausted:** any non-2xx (402 recommended), or a 200 without `choices`, with `{"error":{"code":"turns_exhausted","message":"…","balance":0,"resetAt":"…","adsLeft":3}}`. `{"error":"turns_exhausted"}` is accepted too |
+| `POST /v1/wallet/{playerId}/ad-reward` | `{ placement, at }` | `200 { balance? }` | `404/405/501` = not implemented; the client tolerates it. **This endpoint is a client-side proposal, not part of the owner's contract** |
+
+Registry merge (`story/registry.js`):
+
+- Remote wins per id, as a whole object. Remote entries that fail `validateHeroine` / `validateStory`, or whose portrait/cover is not an `https://` URL or an `assets/` path, are dropped and the bundled version stays.
+- A replaced heroine keeps the bundled portrait as `portraitFallback`, so an absolute remote portrait that fails to load falls back to the packaged file, then to the gradient placeholder.
+- Stories come from `payload.stories[]` and from a `story` object embedded in a remote heroine. A heroine with no story at all gets one derived from her data, so a heroine added server-side shows up on the shelf with zero package changes.
+- Remote heroines must use scene tags that exist in `data/scenes.js`; scenes are not remote yet.
+
+Cloud saves (`net/cloudSync.js`):
+
+- At launch: fetch the cloud save, migrate it, keep the newer of local and cloud by `updatedAt`. Tie = in sync, nothing uploaded. If the local copy is newer (or the cloud is empty) it is uploaded. An older-version cloud save is migrated and re-uploaded.
+- `ctx.persist()` is called after every meaningful mutation. It stamps `updatedAt`, writes locally, and schedules a debounced upload (`backend.saveDebounceMs`, 1.5 s). Page hide / background flushes immediately (`keepalive`).
+- Offline at launch = local only for that session; uploads resume at the next launch, where `updatedAt` decides.
+- A cloud save with a higher schema version than this client is never overwritten (sync status `blocked`).
+- Conflict resolution is last-writer-wins on device clocks, as specified. Two devices can only share an id once TapTap login is wired.
+
+Turn economy:
+
+- **Mock / local** (`turnsAuthority` resolves to `local`): the V1 wallet decides, unchanged.
+- **Live** (backend and LLM both live): the server decides. The client does not block or deduct locally. A turns-exhausted reply makes the router stop (no retries, no fallback model), the engine returns `NO_TURNS`, and the story screen opens the existing rewarded-ad / refill modal. The HUD shows the last balance the server reported, or `—`. A completed rewarded ad is reported to the optional ad-reward endpoint.
+
+## Story mode
+
+### How to add a story
+
+No engine or UI code changes. The story count is never hard-coded; the shelf, tests and settings read it from the registry.
+
+1. Copy any module in `src/data/stories/` to `story-11-yourname.js` and fill in:
+   `id` (kebab-case), `heroineId` (a registered heroine), `no` (shelf order within that heroine), `title`, `hook` (one line, at most 40 chars), `cover` (optional, `assets/stories/…` or `https://…`), `tags[1-5]`, `synopsis`, `worldNotes[]` (facts injected into every prompt), `roles[2-3]` (`{ id, name, desc }`; `custom` is reserved), `defaultNickname` (at most 8 chars), `prologue { title, sceneTag, beats[] }`, `starters[≤3]` (chips shown when free play starts), optional `firstEpisode { title, goal, hook }`.
+2. Prologue beats use the helpers from `data/beats.js` and may contain `{{nickname}}` and `{{role}}`. The engine appends the heroine's `opening.beats` (the first meeting), with a scene switch to her opening scene, so the existing openings became the second half of each prologue. A `{ type: 'scene', sceneTag }` beat switches the stage background mid-prologue.
+3. Register it in `src/data/stories/index.js` (one import, one array entry), or serve it from `GET /v1/heroines` in `stories[]`.
+4. Run `npm test`. `tests/stories.test.mjs` validates every registered story and its heroine link. `tests/extensibility.test.mjs` adds an 11th heroine plus her story as pure data, bundled and server-side.
+
+### How identity setup flows into prompts
+
+1. **Story detail → identity screen** (`ui/screens/identity.js`): nickname (what she calls you, at most 8 chars) and one of the story's preset roles or a free-text custom role (at most 40 chars). "跳过" stores the story defaults (`defaultNickname`, first role).
+2. **`engine.setIdentity(save, storyId, input)`** validates with `story/identity.js`: trims, strips control characters and `{}`, checks length, and rejects anything on the input blocklist. It stores `{ nickname, roleId, customRole, skipped }` on the story thread `save.stories[storyId].identity`, which syncs to the cloud with the rest of the save.
+3. **Prologue:** `{{nickname}}` / `{{role}}` tokens in the beats are filled from the resolved identity.
+4. **Every turn:** `buildTurnMessages` adds a story block to the system prompt: title, synopsis, world notes, then `【玩家身份 · 每轮都必须遵守】` with the nickname and the role name + description, or the custom role marked as player-defined and subordinate to the guardrails. The persona card's "对玩家的称呼" line follows the nickname. The system prompt is never trimmed by the token budget, so identity is present on every turn. Editing identity from the detail page takes effect on the next turn. Episode-seed prompts get the same block.
+5. The mock provider receives the resolved identity as `meta.identity` and sometimes addresses the player by nickname.
+
+Character mode (profile → 自由聊天) sends no story or identity block, exactly like V1.
+
+### Suggested replies
+
+The turn JSON gains an optional `suggestions: [string]`. The parser accepts strings, `{text}` / `{label}` objects, numbered lists or a newline-joined string, and returns `[]` when the field is missing or malformed. The engine drops lines that hit the input blocklist or repeat the player's input, masks the rest and keeps at most 3, storing them on the thread so they reappear on resume. The story screen renders them as chips above the input; tapping one sends its text through the same `send` path as typed input. Chips are disabled while a turn is in flight. The mock provider writes 2-3 suggestions on about 7 of 8 replies and omits them otherwise, so the absent case is exercised too.
 
 ## How to add a heroine
 
@@ -93,7 +213,7 @@ No engine or UI code changes.
 
 1. Copy any module in `src/data/heroines/` to `char-11-yourname.js` and fill in the fields:
    `id` (kebab-case), `no`, `name`, `pinyin`, `age` (adult), `job`, `city`, `tagline`, `personality[]`, `summary`, `background`, `theme {from,to,accent}`, `portrait`, `voice {style, habits, catchphrases, addressPlayer}`, `likes[]`, `dislikes[]`, `affectionHints {likes[], dislikes[]}` (keywords that drive engine scoring), `goal`, `secret` (long-arc hook), `personaCard`, `mannerisms[]`, `scenes[]` (tags from `data/scenes.js`), `opening {title, sceneTag, beats[3-5]}`, `firstEpisode`, `episodeSeeds[]`, `heartEvents[]` (one per stage 1-4), `dailyGreetings[5]`, `mockLines {happy, shy, annoyed, thoughtful, neutral}`.
-2. Register it in `src/data/heroines/index.js` (one import and one array entry, both in the data layer).
+2. Register it in `src/data/heroines/index.js` (one import and one array entry, both in the data layer), and add her story (see "How to add a story"). Or skip the package entirely and serve her from `GET /v1/heroines`; `portrait` may then be an absolute `https://` URL.
 3. Add `public/assets/heroines/char-11.webp` and, optionally, `char-11-h1.webp` … `h4.webp`.
 4. Run `npm test`. The validator checks the module. `tests/extensibility.test.mjs` shows an 11th heroine running through the unchanged engine.
 
@@ -123,20 +243,20 @@ Model entry fields: `id`, `timeoutMs`, `maxTokens` (default 900), `temperature` 
 > Security: anything shipped in an H5 bundle is readable by players. Put the real API key in a server-side proxy and leave `apiKey` empty in the client.
 
 The model must return a JSON object:
-`{ narration, dialogue:[{who,text}], affectionDelta, sceneTag, moodTag, episodeSummary?, flagsSet?[] }`.
+`{ narration, dialogue:[{who,text}], affectionDelta, sceneTag, moodTag, episodeSummary?, flagsSet?[], suggestions?[] }`.
 The parser also accepts code fences, trailing commas, bare keys, single quotes, truncated output and plain prose with `名字：台词` lines.
 
 ## Mock mode
 
-When `llm.mode` is `auto` (the default) and no `baseUrl` + models are configured, the game uses `llm/mockProvider.js`. Mock mode goes through the same router, parser and engine as live mode. Its replies use each heroine's `mannerisms`, `mockLines`, `catchphrases` and `affectionHints`, so likes produce happy replies with a higher delta and dislikes produce annoyed replies. It also writes episode summaries and seeds. Output is deterministic per (heroine, input, turn number), and about 20% of replies come wrapped in code fences to exercise the parser. Settings shows `MOCK` or `LIVE`. Force mock mode with `llm.mode: 'mock'`.
+When `llm.mode` is `auto` (the default) and no `baseUrl` + models are configured, the game uses `llm/mockProvider.js`, and with no base URL at all the backend is `net/mockBackend.js` (cloud saves and the registry go to a "server" kept in `lalxs.mockServer`). Mock mode goes through the same router, parser and engine as live mode. Its replies use each heroine's `mannerisms`, `mockLines`, `catchphrases` and `affectionHints`, so likes produce happy replies with a higher delta and dislikes produce annoyed replies. It also writes episode summaries and seeds. Output is deterministic per (heroine, input, turn number), and about 20% of replies come wrapped in code fences to exercise the parser. Settings shows `MOCK` or `LIVE`. Force mock mode with `llm.mode: 'mock'`.
 
 ## Rewarded ads
 
-`economy/ads.js` defines the interface `{ isAvailable(placement), show(placement) -> {rewarded} }`. V1.0 ships `createStubAdsProvider`. To wire the TapTap SDK later, implement the same shape and return it from `createAdsProvider`. Callers stay unchanged.
+`economy/ads.js` defines the interface `{ isAvailable(placement), show(placement) -> {rewarded} }`. In live mode `economy/turns.js` also reports a completed ad to the backend. V1.0 ships `createStubAdsProvider`. To wire the TapTap SDK later, implement the same shape and return it from `createAdsProvider`. Callers stay unchanged.
 
 ## Saves and migrations
 
-The current schema is v3 (`core/schema.js`). To evolve it, bump `SAVE_VERSION`, add `MIGRATIONS[SAVE_VERSION - 1] = (data) => newData`, and add a case to `tests/save.test.mjs`.
+The current schema is v4 (`core/schema.js`). v3 → v4 adds `updatedAt` (derived from `savedAt`), `stories: {}` and `lastStoryId`; V1 heroine threads stay as character-mode threads. Cloud saves go through the same chain on download. To evolve it, bump `SAVE_VERSION`, add `MIGRATIONS[SAVE_VERSION - 1] = (data) => newData`, and add a case to `tests/save.test.mjs`.
 
 ## Tests
 
@@ -144,14 +264,24 @@ The current schema is v3 (`core/schema.js`). To evolve it, bump `SAVE_VERSION`, 
 
 - router fallback order, retries, cooldown, non-retryable errors, provider URL and headers
 - parser: valid, fenced, repaired, truncated, salvaged and plain-text inputs
-- save migration chain v1->v2->v3, corrupt and newer-version backups
+- save migration chain v1->v2->v3->v4, corrupt and newer-version backups
 - affection stage thresholds, clamping, likes/dislikes, anti-spam, daily cap, heart events
 - the episode summary flow with the mock LLM, infinite seeding, fallbacks, chronicle folding, token budget
 - economy: grant, spend, refund, daily reset, ads cap, engine NO_TURNS and refund
 - content validation, compliance filters, session timer, gallery completion
 - module-graph and static-build checks, and adding a heroine with no engine changes
+- remote registry merge: remote wins per id, invalid entries rejected, portrait fallback, derived and embedded stories, cache, offline fetch, HTTP contract (`registry.test.mjs`)
+- cloud saves: conflict resolution, debounce, offline sessions, retry, newer-version and corrupt cloud saves, migration on download, HTTP contract, player id (`cloudsync.test.mjs`)
+- identity validation and injection into every turn's prompt, separate story/character threads, prologue composition (`identity.test.mjs`)
+- suggestions parsing, engine cleaning, mock generation, chip controller and DOM chip send (`suggestions.test.mjs`)
+- story registry validation and heroine links (`stories.test.mjs`)
+- turns-exhausted handling, X-Player-Id on chat, server-checked turn gate, ad reporting, config resolution (`online.test.mjs`)
 
-## Known limits of V1.0
+## Known limits of V2.0
 
-- Portrait and scene images are supplied at packaging time. Until then the UI shows the designed gradient placeholders.
+- Portrait, cover and scene images are supplied at packaging time (or as https URLs from the registry). Until then the UI shows the designed gradient placeholders.
 - The TapTap ad SDK and platform moderation API plug in behind the existing interfaces (`ads.js`, the `extraCheck` hook in `filter.js`).
+- TapTap login is an interface stub. Until it ships, the anonymous id lives on one device, so clearing site data starts a new player.
+- The ad-reward endpoint is a client proposal; the server owner needs to implement or reject it.
+- Remote heroines can only use scene tags bundled in `data/scenes.js`.
+- Browser calls to the gateway are cross-origin; the gateway must allow `X-Player-Id`, `Authorization` and `Content-Type` in CORS and answer `OPTIONS`.

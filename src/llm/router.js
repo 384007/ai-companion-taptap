@@ -76,6 +76,11 @@ export function createRouter({
             return { text, model: model.id, attempts };
           } catch (err) {
             attempts.push({ model: model.id, error: err?.message || String(err) });
+            if (err?.fatal) {
+              // account-level refusal (e.g. turns exhausted): another model would answer the same
+              err.attempts = attempts;
+              throw err;
+            }
             if (err?.retryable === false) break; // config error: go straight to next model
             if (i < tries - 1 && retryDelayMs) await sleep(retryDelayMs);
           }

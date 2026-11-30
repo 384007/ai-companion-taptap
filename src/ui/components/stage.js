@@ -24,7 +24,7 @@ function sceneLayer(tag) {
 export function createStage(heroine, { sceneTag, particles = true, ambient = true, figureSrcs } = {}) {
   const bgHost = el('div', { style: { position: 'absolute', inset: '0' } });
   const fig = el('div', { class: 'fig' });
-  const portrait = createPortrait(heroine, { srcs: figureSrcs || [heroine.portrait] });
+  const portrait = createPortrait(heroine, { srcs: figureSrcs || [heroine.portrait, heroine.portraitFallback] });
   fig.append(portrait);
   const canvas = el('canvas', { class: 'particles' });
   const root = el('div', { class: 'stage' }, bgHost, fig, el('div', { class: 'vignette' }), canvas);

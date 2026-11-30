@@ -1,5 +1,6 @@
 import { el, icon } from '../dom.js';
 import { createParticles } from '../components/particles.js';
+import { toast } from '../components/overlays.js';
 
 export function splashScreen(ctx) {
   const { cfg } = ctx;
@@ -22,9 +23,19 @@ export function splashScreen(ctx) {
   );
   let fx;
   const shownAt = Date.now();
-  root.addEventListener('click', () => {
-    if (Date.now() - shownAt < cfg.ui.splashMinMs) return;
-    ctx.nav('select', {}, { dir: 'fade' });
+  let leaving = false;
+  // ctx.ready settles once the registry + cloud save handshake finished (or timed out / offline)
+  const ready = Promise.resolve(ctx.ready).then(
+    (r) => r,
+    () => null,
+  );
+  root.addEventListener('click', async () => {
+    if (leaving || Date.now() - shownAt < cfg.ui.splashMinMs) return;
+    leaving = true;
+    start.textContent = '同 步 存 档 中';
+    const r = await ready;
+    if (r?.toast) toast(r.toast);
+    ctx.nav('home', {}, { dir: 'fade' });
   });
   return {
     el: root,

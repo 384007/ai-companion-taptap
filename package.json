@@ -1,6 +1,6 @@
 {
   "name": "ai-companion-taptap",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "description": "恋爱练习生 — AI companion interactive-story framework for TapTap H5 (portrait mobile web).",
   "type": "module",

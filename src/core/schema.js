@@ -3,21 +3,27 @@
  *
  * v1 — prototype build: { version:1, affection:{[id]:n}, textSpeed, history:{[id]:[{role,text}]} }
  * v2 — closed beta:     { version:2, settings, wallet:{free,bonus,lastGrantDay}, heroines:{[id]:{affection,turns,episodeIndex}} }
- * v3 — V1.0 (current):  tiered memory (episodes + bible), gallery unlocks, daily state, ad counters.
+ * v3 — V1.0:           tiered memory (episodes + bible), gallery unlocks, daily state, ad counters.
+ * v4 — V2.0 (current):  online. `updatedAt` (last meaningful mutation, drives cloud conflict resolution),
+ *                       `stories:{[storyId]: story thread}` (story-mode saves with player identity),
+ *                       `lastStoryId`. `heroines` keeps the character-mode (free chat) threads from V1.
  *
  * To evolve the schema: bump SAVE_VERSION, add `MIGRATIONS[SAVE_VERSION-1]`, add a test.
  */
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export function createDefaultSave(now = Date.now()) {
   return {
     version: SAVE_VERSION,
     createdAt: now,
+    updatedAt: 0, // 0 = never mutated on this device, so any cloud save wins on first launch
     settings: { textSpeed: 'normal', particles: true, ambientMotion: true },
     wallet: { free: 0, bonus: 0, lastGrantDay: '', adsDay: '', adsToday: 0, firstEverGranted: false },
     lastHeroineId: '',
+    lastStoryId: '',
     heroines: {},
+    stories: {},
   };
 }
 
@@ -43,6 +49,22 @@ export function createHeroineSave(heroine, now = Date.now()) {
     lastMoodTag: 'neutral',
     daily: { day: '', gained: 0, firstChatDone: false, greeted: false },
     stats: { totalTurns: 0, createdAt: now },
+  };
+}
+
+/**
+ * A story-mode thread: the same shape as a heroine save (so the engine treats both alike) plus the
+ * story id and the player's identity for that story. `openingSeen` means "prologue played".
+ */
+export function createStorySave(story, heroine, now = Date.now()) {
+  const base = createHeroineSave(heroine, now);
+  if (story.firstEpisode) Object.assign(base.episode, story.firstEpisode);
+  return {
+    ...base,
+    storyId: story.id,
+    identity: null, // { nickname, roleId, customRole, skipped } once the setup screen ran
+    lastSuggestions: [],
+    lastSceneTag: story.prologue?.sceneTag || base.lastSceneTag,
   };
 }
 
@@ -93,6 +115,15 @@ export const MIGRATIONS = {
       wallet: { adsDay: '', adsToday: 0, firstEverGranted: true, free: 0, bonus: 0, lastGrantDay: '', ...(d.wallet || {}) },
       lastHeroineId: '',
       heroines,
+    };
+  },
+  // v3 -> v4: online saves + story mode. V1 heroine threads stay as character-mode threads.
+  3(d) {
+    return {
+      ...d,
+      updatedAt: Number(d.updatedAt) || Number(d.savedAt) || Number(d.createdAt) || 0,
+      lastStoryId: '',
+      stories: {},
     };
   },
 };

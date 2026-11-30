@@ -33,14 +33,43 @@ const NARRATION = {
   neutral: ['安静地听你说完，点了点头。', '侧过身，给你让出一点位置。'],
 };
 
+/** First-person reply ideas per mood. {like} / {scene} are filled from persona + scene data. */
+const SUGGEST = {
+  happy: ['（笑着看她）你开心的样子真好', '还想听你多说一点', '下次我们一起去？'],
+  shy: ['我说的是真心话', '（假装没看见她脸红）', '你害羞的样子也很好看'],
+  annoyed: ['抱歉，是我说错话了', '（安静地陪在她身边）', '我们换个话题吧'],
+  thoughtful: ['不急，你慢慢想', '那你自己怎么看？', '（给她倒了一杯温水）'],
+  neutral: ['你平时都喜欢做什么？', '（往她身边靠近一点）', '今天过得怎么样？'],
+  sad: ['（轻轻拍了拍她的肩）', '想说的话我都在听', '要不要出去走走？'],
+};
+
+/** 2-3 plausible next lines for the player: one persona-aware, the rest by mood. Deterministic. */
+export function mockSuggestions({ heroine, mood, input, rnd, identity }) {
+  const pool = [...(SUGGEST[mood] || SUGGEST.neutral)];
+  const likes = heroine.likes || [];
+  if (likes.length) pool.unshift(`聊聊${pick(likes, rnd)}吧`);
+  if (identity?.roleName && !identity.custom) pool.push(`作为${truncate(identity.roleName, 6)}，我想帮你`);
+  const out = [];
+  for (const t of pool) {
+    const line = truncate(t, 16);
+    if (line !== input && !out.includes(line)) out.push(line);
+  }
+  // rotate deterministically so consecutive turns don't always show the same first chip
+  const k = Math.floor(rnd() * out.length);
+  const rotated = [...out.slice(k), ...out.slice(0, k)];
+  return rotated.slice(0, rnd() < 0.5 ? 2 : 3);
+}
+
 function turnReply(meta) {
-  const { heroine, hs, input } = meta;
+  const { heroine, hs, input, identity } = meta;
   const rnd = seededRandom(hashStr(`${heroine.id}|${input}|${hs.stats.totalTurns}`));
   const d = detect(input, heroine);
   const lines = heroine.mockLines?.[d.mood] || heroine.mockLines?.neutral || ['嗯。'];
   const mannerism = pick(heroine.mannerisms || ['看着你'], rnd);
   const narration = `${heroine.name}${mannerism}，${pick(NARRATION[d.mood], rnd)}`;
-  const dialogue = [{ who: heroine.name, text: pick(lines, rnd) }];
+  const first = pick(lines, rnd);
+  // story mode: she uses the nickname the player chose (identity is injected into every turn)
+  const dialogue = [{ who: heroine.name, text: identity?.nickname && identity.nickname !== '你' && rnd() < 0.6 ? `${identity.nickname}，${first}` : first }];
   if (d.kw && d.mood === 'happy') dialogue.push({ who: heroine.name, text: `说起“${d.kw}”……你怎么知道我喜欢这个？` });
   else if (d.action) dialogue.push({ who: heroine.name, text: '……你这样，我会不知道该怎么办的。' });
   else if (rnd() < 0.35 && heroine.voice?.catchphrases?.length) dialogue.push({ who: heroine.name, text: pick(heroine.voice.catchphrases, rnd) });
@@ -49,6 +78,8 @@ function turnReply(meta) {
   const sceneTag = sceneFromText(input, allowed) || hs.lastSceneTag || allowed[0];
   const flagsSet = d.kw && d.mood === 'happy' ? [`聊过${d.kw}`] : [];
   const body = { narration, dialogue, affectionDelta: d.delta, sceneTag, moodTag: d.mood, episodeSummary: '', flagsSet };
+  // about 1 in 8 replies omits suggestions, like a real model sometimes does — exercises the fallback
+  if (rnd() >= 0.125) body.suggestions = mockSuggestions({ heroine, mood: d.mood, input, rnd, identity });
   const json = JSON.stringify(body);
   // occasionally wrap in a code fence, like real models do — exercises the defensive parser
   return rnd() < 0.2 ? '```json\n' + json + '\n```' : json;

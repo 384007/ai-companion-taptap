@@ -7,11 +7,11 @@ import { createRouter } from './router.js';
 import { createOpenAIProvider } from './openaiProvider.js';
 import { createMockProvider } from './mockProvider.js';
 
-export function createLLM(cfg, { fetchImpl, mockLatencyMs, onStatus } = {}) {
+export function createLLM(cfg, { fetchImpl, mockLatencyMs, onStatus, headers, onMeta } = {}) {
   const mode = resolveLlmMode(cfg);
   const provider =
     mode === 'live'
-      ? createOpenAIProvider({ baseUrl: cfg.llm.baseUrl, apiKey: cfg.llm.apiKey, fetchImpl })
+      ? createOpenAIProvider({ baseUrl: cfg.llm.baseUrl, apiKey: cfg.llm.apiKey, fetchImpl, headers, onMeta })
       : createMockProvider({ latencyMs: mockLatencyMs ?? cfg.llm.mockLatencyMs });
   const models = mode === 'live' ? cfg.llm.models : [{ id: 'mock-director', timeoutMs: 10000 }];
   const router = createRouter({

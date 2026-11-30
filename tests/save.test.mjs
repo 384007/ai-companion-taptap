@@ -15,25 +15,25 @@ const V1 = {
 };
 
 export default [
-  ['v1 -> v2 -> v3 migration chain runs in order and persists', () => {
+  ['v1 -> v2 -> v3 -> v4 migration chain runs in order and persists', () => {
     const storage = createMemoryStorage({ [KEY]: JSON.stringify(V1) });
     const s = sys(storage);
     const data = s.load();
-    assert.deepEqual(s.lastMigrationSteps, ['v1->v2', 'v2->v3']);
-    assert.equal(data.version, 3);
+    assert.deepEqual(s.lastMigrationSteps, ['v1->v2', 'v2->v3', 'v3->v4']);
+    assert.equal(data.version, 4);
     assert.equal(data.settings.textSpeed, 'fast');
     assert.equal(data.heroines['gu-wanqing'].affection, 45);
     assert.equal(data.heroines['gu-wanqing'].turns[0].role, 'player');
     assert.equal(data.heroines['gu-wanqing'].turns[1].role, 'heroine');
     assert.equal(data.heroines['su-tang'].stageIndex, -1);
     assert.ok(Array.isArray(data.heroines['su-tang'].bible.openHooks));
-    assert.equal(JSON.parse(storage.getItem(KEY)).version, 3, 'migrated save written back');
+    assert.equal(JSON.parse(storage.getItem(KEY)).version, 4, 'migrated save written back');
     return s.lastMigrationSteps;
   }],
-  ['v2 save migrates a single step', () => {
+  ['v2 save migrates through v3 to v4', () => {
     const v2 = { version: 2, settings: { textSpeed: 'slow' }, wallet: { free: 3, bonus: 7, lastGrantDay: '2026-11-29' }, heroines: { 'bai-yu': { affection: 81, turns: [], episodeIndex: 4 } } };
     const { data, steps } = migrate(v2, SAVE_VERSION, MIGRATIONS);
-    assert.deepEqual(steps, ['v2->v3']);
+    assert.deepEqual(steps, ['v2->v3', 'v3->v4']);
     assert.equal(data.wallet.bonus, 7);
     assert.equal(data.wallet.adsToday, 0);
     assert.equal(data.heroines['bai-yu'].episode.index, 4);
