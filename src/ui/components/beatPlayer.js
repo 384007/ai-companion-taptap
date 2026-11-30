@@ -1,0 +1,67 @@
+/**
+ * ADV dialogue box + beat player. Shared by the story screen and gallery recollection.
+ * Tap while typing -> complete the line; tap when complete -> next beat.
+ */
+import { el, icon } from '../dom.js';
+import { typewrite } from './typewriter.js';
+
+export function createDialogBox({ aiLabel }) {
+  const nameplate = el('div', { class: 'nameplate hide' });
+  const text = el('div', { class: 'text narration' });
+  const next = el('div', { class: 'next' }, icon('next'));
+  const badge = aiLabel ? el('div', { class: 'ai-badge', text: aiLabel }) : null;
+  const root = el('div', { class: 'dialog', role: 'button', 'aria-label': '对话框，轻触继续' }, nameplate, badge, text, next);
+  let tw = null;
+  let waiter = null;
+
+  root.addEventListener('click', () => {
+    if (tw && !tw.finished) return tw.complete();
+    if (waiter) {
+      const w = waiter;
+      waiter = null;
+      w();
+    }
+  });
+
+  function show(beat, heroine, msPerChar) {
+    const isLine = beat.type === 'line';
+    const who = beat.who === '@heroine' ? heroine.name : beat.who;
+    nameplate.textContent = isLine ? who : '';
+    nameplate.classList.toggle('hide', !isLine);
+    nameplate.classList.toggle('other', isLine && who !== heroine.name);
+    text.className = `text ${isLine ? 'line' : 'narration'}`;
+    next.classList.remove('show');
+    tw = typewrite(text, beat.text, msPerChar);
+    tw.done.then(() => next.classList.add('show'));
+    return tw.done;
+  }
+
+  function waitTap() {
+    return new Promise((r) => (waiter = r));
+  }
+
+  return {
+    root,
+    show,
+    /** Play beats. With holdLast, resolves once the last beat is fully typed (box stays up for input). */
+    async play(beats, heroine, { msPerChar = 38, holdLast = false, onBeat } = {}) {
+      for (let i = 0; i < beats.length; i++) {
+        onBeat?.(beats[i], i);
+        await show(beats[i], heroine, msPerChar);
+        const last = i === beats.length - 1;
+        if (last && holdLast) {
+          next.classList.remove('show');
+          return;
+        }
+        await waitTap();
+      }
+    },
+    thinking(label) {
+      tw?.complete();
+      nameplate.classList.add('hide');
+      next.classList.remove('show');
+      text.className = 'text narration';
+      text.replaceChildren(el('span', { class: 'thinking' }, el('i'), el('i'), el('i')), el('span', { style: { marginLeft: '10px', fontSize: '13px' }, text: label }));
+    },
+  };
+}

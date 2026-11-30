@@ -1,0 +1,21 @@
+{
+  "name": "ai-companion-taptap",
+  "version": "1.0.0",
+  "private": true,
+  "description": "恋爱练习生 — AI companion interactive-story framework for TapTap H5 (portrait mobile web).",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node scripts/package-taptap.mjs",
+    "build:static": "node scripts/build-static.mjs && node scripts/package-taptap.mjs",
+    "preview": "vite preview",
+    "test": "node tests/run.mjs --repeat 3",
+    "test:once": "node tests/run.mjs"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
