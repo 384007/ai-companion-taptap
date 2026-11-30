@@ -69,4 +69,118 @@ export default {
       ],
     },
   ],
+  /** Written episodes: e1 -> e2 -> e3 main line; a stalled episode ends cold into the mend episode. */
+  episodes: [
+    {
+      id: 'welcome-ep',
+      title: '宾至如归',
+      goal: '让这位克制的总经理，记住你这个“特别的客人”',
+      hook: '她的工牌背面，贴着一张褪色的小照片。',
+      opening: [
+        n('凌晨的餐厅只开了一盏灯。她亲自端来了那碗粥，站在一旁，没有离开。'),
+      ],
+      objective: { minGain: 4, keywords: ['谢谢', '辛苦', '茶', '休息'] },
+      maxTurns: 8,
+      next: 'barefoot-beach',
+      coldNext: 'checkout-time',
+      completeBeats: [
+        n('你喝完粥，她收走碗，在门口停了一下。'),
+        h('您的名字，我记住了。'),
+      ],
+      coldBeats: [
+        n('她微微欠身：“祝您入住愉快。”然后回到了前台。'),
+      ],
+    },
+    {
+      id: 'barefoot-beach',
+      title: '赤脚的海滩',
+      goal: '陪她在海边走一走，让她改口叫你“你”',
+      hook: '她说，她已经很久没有休过假了。',
+      opening: [
+        n('凌晨五点的海滩，她提着高跟鞋，走在你旁边。'),
+        h('那壶茶，你答应过要泡给我的。', { ifFlag: '和她约好互相泡一次茶' }),
+      ],
+      objective: { minGain: 5, keywords: ['休息', '海', '你的名字', '放松', '程默'] },
+      maxTurns: 10,
+      next: 'unsent-call',
+      coldNext: 'checkout-time',
+      bonusFlags: ['和她在海边看过日出'],
+      choicePoint: {
+        atTurn: 2,
+        prompt: '一个浪打过来，她往你身边躲了一下。',
+        options: [
+          {
+            id: 'sunrise',
+            label: '（拉着她坐下，等日出）',
+            beats: [
+              h('……我在这里住了三年，第一次看日出。'),
+            ],
+            flag: '和她在海边看过日出',
+            affection: 3,
+          },
+          {
+            id: 'shoes',
+            label: '我帮你拿鞋吧。',
+            beats: [
+              h('……谢谢你。'),
+            ],
+            affection: 1,
+          },
+          {
+            id: 'work',
+            label: '你几点上班？别迟到了。',
+            beats: [
+              h('……七点。我该回去了。'),
+            ],
+            affection: -2,
+          },
+        ],
+      },
+      completeBeats: [
+        n('太阳升起来的时候，她转头看你，第一次没有用敬语。'),
+        h('谢谢你。……你。'),
+      ],
+      coldBeats: [
+        n('对讲机响了。她穿上鞋，重新变回了程经理。'),
+      ],
+    },
+    {
+      id: 'unsent-call',
+      title: '未拨出的电话',
+      goal: '陪她在生日那天，拨出给家里的电话',
+      hook: '今天是她的生日。她排了夜班。',
+      opening: [
+        n('前台的值班表上，今晚的夜班写着她的名字。'),
+        h('那天的日出……我拍下来了。想发给一个人看。', { ifFlag: '和她在海边看过日出' }),
+      ],
+      objective: { minGain: 6, keywords: ['生日', '家', '妈妈', '陪你', '打给她'] },
+      maxTurns: 10,
+      coldNext: 'checkout-time',
+      bonusFlags: ['和她在海边看过日出', '陪她拨出了给母亲的电话'],
+      completeBeats: [
+        n('电话接通了。她说了一句“妈”，然后就哭了。你一直握着她的另一只手。'),
+      ],
+      coldBeats: [
+        n('那个号码，她终究没有拨出去。凌晨一点，她又回到了大堂。'),
+      ],
+    },
+    {
+      id: 'checkout-time',
+      kind: 'mend',
+      title: '退房时间',
+      goal: '在退房之前，让她重新叫你“你”',
+      hook: '前台通知你：您的房间，明天中午十二点退房。',
+      opening: [
+        n('前台的服务生说，总经理亲自安排了您的退房。'),
+      ],
+      objective: { minGain: 1, keywords: ['对不起', '抱歉', '是我不好', '我错了', '我说错了', '程默'] },
+      maxTurns: 6,
+      completeBeats: [
+        n('退房单上多了一行手写的字：“如需续住，请直接找我。——程默”'),
+      ],
+      coldBeats: [
+        n('十二点整，你拖着行李箱走出大堂。她站在前台后面，微微欠身。'),
+      ],
+    },
+  ],
 };

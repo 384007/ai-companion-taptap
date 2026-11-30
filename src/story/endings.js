@@ -21,7 +21,12 @@ export function stageIndexById(stages, id) {
 /** Does the thread satisfy flag `f`? */
 export function hasFlag(hs, heroineId, f) {
   const key = String(f);
-  if (key.startsWith('heart:')) return (hs.unlocked || []).includes(`${heroineId}:${key.slice(6)}`);
+  if (key.startsWith('heart:')) {
+    // a heart event counts once it has been seen; in story mode its choice must also be made
+    const ev = key.slice(6);
+    const pending = (hs.pending || []).some((p) => p.source === 'heart' && p.id === ev);
+    return (hs.unlocked || []).includes(`${heroineId}:${ev}`) && !pending;
+  }
   const flags = Object.keys(hs.bible?.flags || {});
   if (flags.some((k) => k === key || k.includes(key))) return true;
   return (hs.bible?.facts || []).some((x) => String(x).includes(key));

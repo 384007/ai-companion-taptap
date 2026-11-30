@@ -67,7 +67,7 @@ function foldOverflow(hs, storyCfg) {
  * @param {object} p
  * @param {(messages, meta) => Promise<string>} p.ask  LLM call returning raw text
  */
-export async function rollEpisode({ heroine, hs, cfg, ask, stageName, hintSummary, now = Date.now(), story = null, identity = null }) {
+export async function rollEpisode({ heroine, hs, cfg, ask, stageName, hintSummary, now = Date.now(), story = null, identity = null, nextSeed = null }) {
   const storyCfg = cfg.story;
   const turns = episodeTurns(hs);
   const closing = { ...hs.episode };
@@ -95,9 +95,9 @@ export async function rollEpisode({ heroine, hs, cfg, ask, stageName, hintSummar
   hs.episodes.push({ index: closing.index, title, summary, closedAt: now, turns: closing.turnCount });
   foldOverflow(hs, storyCfg);
 
-  let seed = null;
-  let seedSource = 'llm';
-  try {
+  let seed = nextSeed ? { title: nextSeed.title, goal: nextSeed.goal, hook: nextSeed.hook } : null;
+  let seedSource = nextSeed ? 'script' : 'llm';
+  if (!seed) try {
     const raw = await ask(buildSeedMessages({ heroine, hs, stageName, story, identity }), { kind: 'seed', nextIndex: closing.index + 1 });
     const { value } = parseJsonLoose(raw);
     if (value?.title && value?.goal) seed = { title: truncate(String(value.title), 12), goal: truncate(String(value.goal), 60), hook: truncate(String(value.hook || ''), 60) };

@@ -11,6 +11,7 @@ import { el, icon, wait } from '../dom.js';
 import { createStage } from '../components/stage.js';
 import { createDialogBox } from '../components/beatPlayer.js';
 import { createSuggestionChips } from '../components/suggestions.js';
+import { createChoicePanel } from '../components/choicePanel.js';
 import { toast, modal, sheet, celebrate, episodeCard, endingCard } from '../components/overlays.js';
 import { memorySections } from '../../story/memory.js';
 import { PLAYER_NOTE_MAX } from '../../story/identity.js';
@@ -51,10 +52,13 @@ export function storyScreen(ctx, { id, storyId }) {
   const mbarFill = el('i');
   const val = el('span', { class: 'val' });
   const meter = el('div', { class: 'meter', 'aria-label': '好感度' }, heart, stageName, el('div', { class: 'mbar' }, mbarFill), val);
-  const hud = el('div', { class: 'hud' }, meter, turnsBtn);
+  const coldBadge = el('div', { class: 'cold-badge hide', 'aria-label': '冷淡期' });
+  const moodBadge = el('div', { class: 'mood-badge hide' });
+  const hud = el('div', { class: 'hud' }, el('div', { class: 'hud-left' }, meter, el('div', { class: 'hud-tags' }, moodBadge, coldBadge)), turnsBtn);
 
   // --- suggested replies + input
   const chips = createSuggestionChips({ onSend: (text) => send(text) });
+  const choicePanel = createChoicePanel();
   let actionMode = false;
   const modeBtn = el('button', { class: 'mode', text: '对话', 'aria-label': '切换对话或动作' });
   const input = el('input', { type: 'text', maxlength: String(MAX_INPUT_CHARS), placeholder: `对${heroine.name}说点什么…`, enterkeyhint: 'send', 'aria-label': '输入' });
@@ -67,7 +71,7 @@ export function storyScreen(ctx, { id, storyId }) {
     input.placeholder = actionMode ? '描述你的动作，如：递给她一杯热茶' : `对${heroine.name}说点什么…`;
   });
 
-  const root = el('div', { class: `story${s.ambientMotion ? ' alive' : ''}` }, stage.root, topbar, hud, el('div', { class: 'ai-badge stage-label', text: cfg.compliance.aiLabel }), el('div', { class: 'spacer' }), dialog.root, chips.root, inputbar);
+  const root = el('div', { class: `story${s.ambientMotion ? ' alive' : ''}` }, stage.root, topbar, hud, el('div', { class: 'ai-badge stage-label', text: cfg.compliance.aiLabel }), el('div', { class: 'spacer' }), dialog.root, choicePanel.root, chips.root, inputbar);
 
   let busy = true;
   const msPerChar = () => cfg.ui.textSpeeds[s.textSpeed] ?? cfg.ui.textSpeeds.normal;
@@ -84,6 +88,12 @@ export function storyScreen(ctx, { id, storyId }) {
     turnsVal.textContent = balanceText();
     epLabel.textContent = story ? `${story.title} · EP ${hs.episode.index}` : `EPISODE ${hs.episode.index}`;
     epTitle.textContent = `第${hs.episode.index}话 · ${hs.episode.title}`;
+    const cold = story && hs.cold?.turnsLeft > 0;
+    coldBadge.classList.toggle('hide', !cold);
+    if (cold) coldBadge.textContent = `冷淡中 · ${hs.cold.turnsLeft}`;
+    const mood = story && heroine.moods?.find((m) => m.id === hs.session?.moodId);
+    moodBadge.classList.toggle('hide', !mood);
+    if (mood) moodBadge.textContent = `今日 · ${mood.name}`;
     if (animateFrom !== undefined && animateFrom !== hs.affection) {
       const d = hs.affection - animateFrom;
       heart.classList.remove('beat');
@@ -158,6 +168,7 @@ export function storyScreen(ctx, { id, storyId }) {
     let text = fromChip ? preset.trim() : input.value.trim();
     if (!text) return;
     if (!fromChip && actionMode && !/^[（(]/.test(text)) text = `（${text}）`;
+    if (choicePanel.open) choicePanel.hide();
     lock(true);
     chips.clear();
     const before = hs.affection;
@@ -165,6 +176,13 @@ export function storyScreen(ctx, { id, storyId }) {
     input.value = '';
     dialog.thinking(`${heroine.name}正在想该怎么回应你`);
     const [res] = await Promise.all([engine.sendTurn(save, id, text, opts), wait(350)]);
+    if (!res.ok && res.error === 'CHOICE_PENDING') {
+      input.value = fromChip ? typed : text;
+      dialog.setStatus(null);
+      await play([{ type: 'narration', text: `${heroine.name}在等你的回答。` }]);
+      lock(false);
+      return offerChoice(res.choice);
+    }
     if (!res.ok) {
       input.value = fromChip ? typed : text;
       if (!fromChip) chips.set(hs.lastSuggestions);
@@ -183,17 +201,63 @@ export function storyScreen(ctx, { id, storyId }) {
     if (res.affection) refreshHud(before);
     else refreshHud();
     await play(res.beats, { sceneTag: res.sceneTag, moodTag: res.moodTag, status: res.status });
+    await handleOutcome(res);
+    chips.set(res.suggestions);
+    lock(false);
+    const left = engine.pendingChoice(save, id, opts); // fresh: handleOutcome may already have answered it
+    if (left) offerChoice(left);
+  }
+
+  /**
+   * Everything a turn or a choice can cause, in a fixed order: stage change, heart events (with
+   * their blocking choice), cold period, tension scene, episode results, surprise, endings.
+   */
+  async function handleOutcome(res) {
+    const st = res.stage;
+    if (st?.first && !(res.heartEvents || []).length) {
+      await waitTapOnDialog();
+      await celebrate({ stageName: st.name, eventTitle: `关系进入「${st.name}」` });
+    } else if (st?.regained) toast(el('span', {}, '关系回暖：', el('b', { text: `「${st.from}」→「${st.name}」` })));
+    if (st?.down) {
+      toast(el('span', {}, '关系降温：', el('b', { text: `「${st.from}」→「${st.name}」` })), 3200);
+      await play([{ type: 'narration', text: `${heroine.name}和你之间，好像隔开了一点距离。` }]);
+    }
     for (const ev of res.heartEvents || []) {
       await waitTapOnDialog();
       await playHeartEvent(ev);
       ctx.bus.emit(EV.HEART_EVENT, { id, event: ev.id });
+      if (ev.choice) await offerChoice({ ...ev.choice, blocking: true, source: 'heart', id: ev.id });
+    }
+    if (res.cold?.state === 'started' || res.cold?.state === 'ended') {
+      if (res.cold.beats?.length) {
+        await waitTapOnDialog();
+        await play(res.cold.beats);
+      }
+      toast(res.cold.state === 'started' ? `${heroine.name}有点不高兴了……接下来几轮她会冷淡一些` : `${heroine.name}的态度缓和了`);
+      refreshHud();
+    }
+    if (res.tension) {
+      await waitTapOnDialog();
+      await play(res.tension.beats);
+      if (res.tension.choice) await offerChoice(res.tension.choice);
     }
     if (res.episode) {
       await waitTapOnDialog();
+      if (res.episode.result?.beats?.length) {
+        await play(res.episode.result.beats);
+        await waitTapOnDialog();
+      }
       await episodeCard(res.episode);
       refreshHud();
-      await play([{ type: 'narration', text: `第${res.episode.opened.index}话「${res.episode.opened.title}」。${res.episode.opened.hook || ''}` }]);
+      const opening = res.episode.openingBeats?.length ? res.episode.openingBeats : [{ type: 'narration', text: `第${res.episode.opened.index}话「${res.episode.opened.title}」。${res.episode.opened.hook || ''}` }];
+      await play(opening);
+      if (res.episode.opened.goal) toast(el('span', {}, '本集目标：', el('b', { text: res.episode.opened.goal })), 3600);
       ctx.bus.emit(EV.EPISODE_OPENED, { id, episode: res.episode.opened });
+    }
+    if (res.surprise) {
+      await waitTapOnDialog();
+      toast(el('span', {}, '意外事件 ·', el('b', { text: `「${res.surprise.title}」` })));
+      await play(res.surprise.beats);
     }
     for (const end of res.endings || []) {
       await waitTapOnDialog();
@@ -205,8 +269,31 @@ export function storyScreen(ctx, { id, storyId }) {
       toast(el('span', {}, `${end.rarity} 结局已收录至回忆相册：`, el('b', { text: `「${end.title}」` })));
       await play([{ type: 'narration', text: '—— 结局达成。你们的故事仍会继续。——' }]);
     }
-    chips.set(res.suggestions);
+  }
+
+  /**
+   * Show a written choice. Blocking: the input bar is hidden until the player picks.
+   * Non-blocking: shown above the input; typing instead dismisses it (the engine drops it).
+   */
+  async function offerChoice(choice) {
+    if (!choice || !story || choicePanel.open) return;
+    inputbar.classList.toggle('hidden', Boolean(choice.blocking));
+    chips.root.classList.toggle('hidden', Boolean(choice.blocking));
+    const optionId = await choicePanel.show(choice);
+    inputbar.classList.remove('hidden');
+    chips.root.classList.remove('hidden');
+    if (!optionId) return;
+    lock(true);
+    const before = hs.affection;
+    const r = await engine.choose(save, id, optionId, opts);
+    if (!r.ok) return lock(false);
+    ctx.persist();
+    refreshHud(before);
+    await play(r.beats);
+    await handleOutcome(r); // may offer nested choices (e.g. a choice that crosses another stage)
     lock(false);
+    const left = engine.pendingChoice(save, id, opts);
+    if (left) await offerChoice(left);
   }
 
   function waitTapOnDialog() {
@@ -311,9 +398,12 @@ export function storyScreen(ctx, { id, storyId }) {
         }
         await play(intro.beats, { sceneTag: intro.sceneTag, moodTag: intro.moodTag, status: intro.status });
       }
+      if (intro.kind === 'greeting' && intro.bonus) toast(el('span', {}, '每日问候 · 获得 ', el('b', { text: `${intro.bonus}` }), ' 次对话机会'));
+      if (intro.mood) toast(el('span', {}, `${heroine.name}今天：`, el('b', { text: intro.mood.name })));
       refreshHud();
       chips.set(intro.suggestions);
       lock(false);
+      if (intro.pending) offerChoice(intro.pending);
     },
     onLeave() {
       stage.destroy();

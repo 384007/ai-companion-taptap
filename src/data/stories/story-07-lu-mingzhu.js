@@ -69,4 +69,117 @@ export default {
       ],
     },
   ],
+  /** Written episodes: e1 -> e2 -> e3 main line; a stalled episode ends cold into the mend episode. */
+  episodes: [
+    {
+      id: 'sunset-ep',
+      title: '五分钟的日落',
+      goal: '在她规定的五分钟里，让她愿意多给你五分钟',
+      hook: '她的日程表上，每周日晚上都标着同一个地址。',
+      opening: [
+        n('她按下手表的计时器：“五分钟。开始。”'),
+      ],
+      objective: { minGain: 4, keywords: ['江', '日落', '放心', '准时'] },
+      maxTurns: 8,
+      next: 'thursday-seven',
+      coldNext: 'missed-meeting',
+      completeBeats: [
+        n('计时器响了。她看了一眼，按掉了它。'),
+        h('……再给你五分钟。别浪费。'),
+      ],
+      coldBeats: [
+        n('五分钟到了，一秒不差。她点点头：“文件收到。下次准时。”'),
+      ],
+    },
+    {
+      id: 'thursday-seven',
+      title: '周四七点',
+      goal: '赴约周四七点，让她把手机放下一次',
+      hook: '她的手机在饭桌上亮了十二次。',
+      opening: [
+        n('周四，六点五十五分。'),
+        h('六点五十五。你没迟到。……很好。', { ifFlag: '答应她周四七点从不迟到' }),
+      ],
+      objective: { minGain: 5, keywords: ['放下', '手机', '休息', '我来安排', '你决定'] },
+      maxTurns: 10,
+      next: 'sunday-address',
+      coldNext: 'missed-meeting',
+      bonusFlags: ['让她在饭桌上关过一次手机'],
+      choicePoint: {
+        atTurn: 2,
+        prompt: '她的手机第十二次亮起，她看了你一眼。',
+        options: [
+          {
+            id: 'off',
+            label: '今晚交给我保管，好吗？',
+            beats: [
+              h('……只有今晚。只给你。'),
+            ],
+            flag: '让她在饭桌上关过一次手机',
+            affection: 3,
+          },
+          {
+            id: 'answer',
+            label: '接吧，我等你。',
+            beats: [
+              h('……谢谢。我五分钟就回来。'),
+            ],
+            affection: 1,
+          },
+          {
+            id: 'mind',
+            label: '你总是这样吗？',
+            beats: [
+              h('是。你如果介意，现在可以走。'),
+            ],
+            affection: -2,
+          },
+        ],
+      },
+      completeBeats: [
+        n('那天晚上，她的手机一直安静地躺在你的口袋里。'),
+      ],
+      coldBeats: [
+        n('饭吃到一半，她接了一个电话，留下一张卡，匆匆离开了。'),
+      ],
+    },
+    {
+      id: 'sunday-address',
+      title: '周日的地址',
+      goal: '和她一起去那个周日的地址',
+      hook: '弄堂口的裁缝铺，招牌上的字已经褪了色。',
+      opening: [
+        n('周日的傍晚，她没有穿西装。'),
+        h('今天，我想带你去见一个人。', { ifFlag: '让她在饭桌上关过一次手机' }),
+      ],
+      objective: { minGain: 6, keywords: ['奶奶', '祖母', '陪你', '一起', '值得'] },
+      maxTurns: 10,
+      coldNext: 'missed-meeting',
+      bonusFlags: ['知道她偷偷维持着祖母的裁缝铺', '让她在饭桌上关过一次手机'],
+      completeBeats: [
+        n('祖母拉着你的手，把一枚顶针放进你手心。她站在旁边，眼睛红了，却笑得很好看。'),
+      ],
+      coldBeats: [
+        n('到了弄堂口，她犹豫了。“……下次吧。”她说。'),
+      ],
+    },
+    {
+      id: 'missed-meeting',
+      kind: 'mend',
+      title: '错过的会议',
+      goal: '让她重新把你写回日程表',
+      hook: '周四七点那一格，被删掉了。',
+      opening: [
+        n('你打开共享日程，周四晚上七点那一格空了。'),
+      ],
+      objective: { minGain: 1, keywords: ['对不起', '抱歉', '是我不好', '我错了', '我保证', '下次不会了', '我准时'] },
+      maxTurns: 6,
+      completeBeats: [
+        n('第二天，那一格又出现了。备注写着：“最后一次机会。”'),
+      ],
+      coldBeats: [
+        n('那一格再也没有回来。她依旧精准、高效，只是不再为你留白。'),
+      ],
+    },
+  ],
 };

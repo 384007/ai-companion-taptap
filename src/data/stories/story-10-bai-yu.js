@@ -69,4 +69,118 @@ export default {
       ],
     },
   ],
+  /** Written episodes: e1 -> e2 -> e3 main line; a stalled episode ends cold into the mend episode. */
+  episodes: [
+    {
+      id: 'guest-ep',
+      title: '意外嘉宾',
+      goal: '在镜头前放松下来，让她拍到一张“真正的你”',
+      hook: '收工后，她独自骑车离开，车筐里放着一台旧胶片相机。',
+      opening: [
+        n('反光板对着你，所有人都在看你。她放下相机，冲你做了个鬼脸。'),
+      ],
+      objective: { minGain: 4, keywords: ['自然', '真实', '拍', '相机'] },
+      maxTurns: 8,
+      next: 'riverside-ride',
+      coldNext: 'out-of-frame',
+      completeBeats: [
+        n('快门响了。她看着屏幕，满意地吹了声口哨。'),
+        h('就是这张！今天的封面有了！'),
+      ],
+      coldBeats: [
+        n('你一直很僵。她拍了几张，笑着说“辛苦啦”，就去忙下一组了。'),
+      ],
+    },
+    {
+      id: 'riverside-ride',
+      title: '江边骑行',
+      goal: '陪她骑车去江边，看她拍别人的生活',
+      hook: '她的胶片里，没有一张是她自己。',
+      opening: [
+        n('黄昏的珠江边，她骑在前面，时不时回头看你有没有跟上。'),
+        h('专属摄影师，今天带你去我的秘密地点！', { ifFlag: '成了她的专属摄影师' }),
+      ],
+      objective: { minGain: 5, keywords: ['骑车', '胶片', '有力量', '真实', '一起'] },
+      maxTurns: 10,
+      next: 'last-lap',
+      coldNext: 'out-of-frame',
+      bonusFlags: ['用她的胶片相机拍过她'],
+      choicePoint: {
+        atTurn: 2,
+        prompt: '她把胶片相机递给你：“你拍我一张。”',
+        options: [
+          {
+            id: 'candid',
+            label: '（等她不注意的时候按下快门）',
+            beats: [
+              h('你偷拍！……给我看看。……拍得好好看。'),
+            ],
+            flag: '用她的胶片相机拍过她',
+            affection: 3,
+          },
+          {
+            id: 'pose',
+            label: '你摆个姿势吧。',
+            beats: [
+              h('我讨厌摆姿势。……算了，为你破例。'),
+            ],
+            flag: '用她的胶片相机拍过她',
+            affection: 1,
+          },
+          {
+            id: 'phone',
+            label: '用手机拍更清楚吧。',
+            beats: [
+              h('……手机拍的，没有温度。'),
+            ],
+            affection: -2,
+          },
+        ],
+      },
+      completeBeats: [
+        n('天黑了。她坐在江边的栏杆上，把那卷胶片紧紧攥在手里。'),
+      ],
+      coldBeats: [
+        n('她拍了很多陌生人，一直没有回头看你。天黑时，你们在路口分开了。'),
+      ],
+    },
+    {
+      id: 'last-lap',
+      title: '最后一圈',
+      goal: '陪她回到体校的跑道，跑完那一圈',
+      hook: '体校的跑道，下个月就要拆了。',
+      opening: [
+        n('废弃的跑道上长满了草，她穿着那双钉鞋，站在起跑线前。'),
+        h('你上次拍的那张……我放在钱包里了。今天，你也帮我拍。', { ifFlag: '用她的胶片相机拍过她' }),
+      ],
+      objective: { minGain: 6, keywords: ['跑', '终点', '我在', '你可以', '有力量'] },
+      maxTurns: 10,
+      coldNext: 'out-of-frame',
+      bonusFlags: ['在终点等她跑完了那一圈', '用她的胶片相机拍过她'],
+      completeBeats: [
+        n('她冲过终点线，扑进你怀里，喘得说不出话，却一直在笑。'),
+      ],
+      coldBeats: [
+        n('她在起跑线前站了很久，最后脱下了钉鞋。“……下次吧。”'),
+      ],
+    },
+    {
+      id: 'out-of-frame',
+      kind: 'mend',
+      title: '出画',
+      goal: '让她重新把你放进取景框',
+      hook: '她的新作品里，所有人都在，只有你不在。',
+      opening: [
+        n('她的新一组照片发布了。你一张一张翻过去，没有你。'),
+      ],
+      objective: { minGain: 1, keywords: ['对不起', '抱歉', '是我不好', '我错了', '我说错了', '你很有力量', '我想当你的模特'] },
+      maxTurns: 6,
+      completeBeats: [
+        n('她发来一条消息：“明天下午三点，江边。……带上汽水。”'),
+      ],
+      coldBeats: [
+        n('取景框里再也没有你。偶尔在江边遇见，她只是远远地挥挥手。'),
+      ],
+    },
+  ],
 };

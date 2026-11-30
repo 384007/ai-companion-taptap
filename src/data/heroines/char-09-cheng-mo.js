@@ -106,4 +106,289 @@ export default {
     thoughtful: ['这个问题，我需要认真想一想。', '您问得很好。我会给您一个周到的答复。'],
     neutral: ['请慢用。我在这里。', '您请说，我听着。'],
   },
+
+  // ---- gameplay (supplement 2) ----
+  /** Heart-event choices, keyed by heartEvents[].id: the scripted scene ends on a real choice in story mode. */
+  heartChoices: {
+    h1: {
+      prompt: '“您是第一个让我亲手泡茶的客人。”',
+      options: [
+        {
+          id: 'first',
+          label: '那我能不能也做第一个，给你泡一次茶？',
+          beats: [
+            h('……这不合规矩。不过，规矩是我定的。'),
+          ],
+          flag: '和她约好互相泡一次茶',
+          affection: 3,
+        },
+        {
+          id: 'thanks',
+          label: '谢谢你，程经理。茶很香。',
+          beats: [
+            h('您喜欢就好。……我也是。'),
+          ],
+          affection: 2,
+        },
+        {
+          id: 'tip',
+          label: '这算客房服务吗？需要另付费吗？',
+          beats: [
+            h('……不需要。是我多事了。'),
+          ],
+          affection: -2,
+        },
+      ],
+    },
+    h2: {
+      prompt: '她赤脚踩在沙子上，等你的回应。',
+      options: [
+        {
+          id: 'name',
+          label: '那我也叫你的名字吧，程默。',
+          beats: [
+            h('……很久没人这样叫我了。再叫一次。'),
+          ],
+          flag: '第一次叫她的名字',
+          affection: 3,
+        },
+        {
+          id: 'shoes',
+          label: '（也脱下鞋，和她并排站着）',
+          beats: [
+            h('沙子是凉的。……可是，很舒服。'),
+          ],
+          flag: '第一次叫她的名字',
+          affection: 3,
+        },
+        {
+          id: 'formal',
+          label: '其实叫“您”也挺好的。',
+          beats: [
+            h('……好的。那就还是“您”。'),
+          ],
+          affection: -2,
+        },
+      ],
+    },
+    h3: {
+      prompt: '她的拇指停在拨号键上，没有按下去。',
+      options: [
+        {
+          id: 'press',
+          label: '（握住她的手，一起按下去）',
+          beats: [
+            h('……嘟、嘟……妈？……是我。'),
+          ],
+          flag: '陪她拨出了给母亲的电话',
+          affection: 4,
+          memory: '她十年没回家，生日就是离家那天',
+        },
+        {
+          id: 'birthday',
+          label: '先不打也没关系。今天，我陪你过生日。',
+          beats: [
+            h('……你怎么知道今天……谢谢你。'),
+          ],
+          flag: '陪她过了生日',
+          affection: 3,
+        },
+        {
+          id: 'push',
+          label: '都十年了，你早该打了。',
+          beats: [
+            h('……我知道。不需要你来提醒。'),
+          ],
+          affection: -3,
+          cold: true,
+        },
+      ],
+    },
+    h4: {
+      prompt: '房卡背面写着：“永久入住。”',
+      options: [
+        {
+          id: 'checkin',
+          label: '那我办入住。请问，有什么需要注意的吗？',
+          beats: [
+            h('……只有一条：每天回来。'),
+          ],
+          flag: '在她这里“永久入住”',
+          affection: 4,
+        },
+        {
+          id: 'home',
+          label: '你想要的家，我们一起找。',
+          beats: [
+            h('……不用找了。已经找到了。'),
+          ],
+          flag: '在她这里“永久入住”',
+          affection: 4,
+        },
+        {
+          id: 'review',
+          label: '这家酒店，我给五星好评。',
+          beats: [
+            h('……我会把它裱起来的。'),
+          ],
+          affection: 2,
+        },
+      ],
+    },
+  },
+  /** One mood is rolled per session; it changes tone and gates some surprises. */
+  moods: [
+    {
+      id: 'full-house',
+      name: '满房夜',
+      weight: 2,
+      prompt: '今晚满房，她一直在处理突发状况，礼貌而紧绷，说话更正式；但会在忙碌的间隙偷偷看你一眼。',
+      greeting: '对讲机一直在响，她一边回应一边朝你微微点头。',
+    },
+    {
+      id: 'off-duty',
+      name: '难得调休',
+      weight: 1,
+      prompt: '她难得调休，没穿制服，说话不再用“您”，会主动约你去海边走走。',
+      greeting: '她穿着一件白衬衫和长裙，头发第一次放了下来。',
+    },
+    {
+      id: 'homesick',
+      name: '想家',
+      weight: 1,
+      prompt: '她今天莫名有点想家，比平时沉默，提到家乡和母亲时会停顿；你的陪伴比安慰更重要。',
+      greeting: '她站在大堂落地窗前，看着远处的航班灯光发呆。',
+    },
+  ],
+  surprises: [
+    {
+      id: 'night-porridge',
+      title: '凌晨的粥',
+      beats: [
+        n('凌晨两点，房门被轻轻敲响。门口放着一碗热粥和一张便签：“看您的灯还亮着。”'),
+        h('……别误会，是例行夜间巡视。'),
+      ],
+      choice: {
+        prompt: '她还站在走廊尽头，没有走远。',
+        options: [
+          {
+            id: 'invite',
+            label: '要不要一起喝？我一个人吃不完。',
+            beats: [
+              h('……就一碗。巡视时间不能太长。'),
+            ],
+            affection: 2,
+            flag: '和她在凌晨分过一碗粥',
+          },
+          {
+            id: 'thanks',
+            label: '谢谢。你也早点休息。',
+            beats: [
+              h('……好。晚安。'),
+            ],
+            affection: 1,
+          },
+        ],
+      },
+    },
+    {
+      id: 'luggage',
+      title: '两个行李箱',
+      minStage: 'familiar',
+      beats: [
+        n('员工套房的门开着，里面只有两个行李箱，和一盆快枯萎的绿萝。'),
+        h('十年了，我所有的东西，就这些。'),
+      ],
+    },
+  ],
+  /** Jealousy / misunderstanding scenes, triggered by what the player says. */
+  tensions: [
+    {
+      id: 'jealous-lobby',
+      kind: 'jealousy',
+      minStage: 'familiar',
+      keywords: ['别的女生', '女朋友', '前任', '约会', '相亲', '暧昧对象'],
+      beats: [
+        n('她的微笑一丝不乱，语气却比平时客气了三分。'),
+        h('明白了。需要为您和那位女士预订餐厅吗？'),
+      ],
+      choice: {
+        prompt: '她拿起了预订单。',
+        options: [
+          {
+            id: 'no',
+            label: '不用。我只想订一个位置，在你对面。',
+            beats: [
+              h('……这个，我亲自为您安排。'),
+            ],
+            affection: 2,
+            flag: '向她澄清过“别人”的事',
+          },
+          {
+            id: 'tease',
+            label: '你这是在吃醋？',
+            beats: [
+              h('酒店总经理不会吃醋。……不过，可以破例。'),
+            ],
+            affection: 1,
+          },
+          {
+            id: 'yes',
+            label: '好啊，订个安静的位置。',
+            beats: [
+              h('好的。已为您安排。'),
+            ],
+            affection: -3,
+            cold: true,
+          },
+        ],
+      },
+    },
+    {
+      id: 'waiter',
+      kind: 'misunderstanding',
+      minStage: 'stranger',
+      keywords: ['服务员', '投诉', '你们酒店'],
+      beats: [
+        n('她的表情没有变化，只是站得更直了。'),
+        h('非常抱歉给您带来不好的体验。请问有什么可以为您处理的？'),
+      ],
+      choice: {
+        prompt: '她公事公办地拿出了记录本。',
+        options: [
+          {
+            id: 'sorry',
+            label: '不是投诉，是我说话太冲了。对不起，程默。',
+            beats: [
+              h('……没关系。你叫我的名字，我就知道了。'),
+            ],
+            affection: 1,
+            warm: true,
+          },
+          {
+            id: 'demand',
+            label: '对，我就是要投诉。',
+            beats: [
+              h('好的。我会亲自跟进。'),
+            ],
+            affection: -3,
+            cold: true,
+          },
+        ],
+      },
+    },
+  ],
+  coldLines: ['好的，明白。', '还有什么需要为您服务的吗？', '请您稍等。', '是。'],
+  coldStart: {
+    beats: [
+      n('她后退半步，恢复了标准的职业微笑，也恢复了那声“您”。'),
+    ],
+  },
+  coldRecovery: {
+    keywords: ['我说错了', '程默'],
+    beats: [
+      n('她看了你一会儿，嘴角的弧度终于不再那么标准。'),
+      h('……好吧。你。'),
+    ],
+  },
 };

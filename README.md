@@ -62,6 +62,11 @@ src/
     endings.js              ending conditions, rarity, unlock hints
     status.js               in-world clock, weather, location -> the status header line
     memory.js               read-only long-term memory sections for the memory panel
+    choices.js              choice points, pending-choice queue, persistent key flags, ifFlag callbacks
+    scripted.js             written episodes: goals, S/A/B rating, cold follow-ups
+    tension.js              cold periods, jealousy / misunderstanding triggers
+    mood.js                 per-session mood roll, surprise events
+    completion.js           per-story completion %, "cleared" 
     identity.js             nickname/role validation, defaults, {{nickname}}/{{role}} templating
     progress.js             shelf/profile progress summaries
     promptBuilder.js        persona card + story context + identity + story bible + summaries + recent turns under a token budget
@@ -81,6 +86,7 @@ src/
   economy/
     wallet.js               daily free turns, first-ever bonus, spend/refund, ad rewards
     turns.js                turn gate: local wallet (mock) or server-checked (live)
+    checkin.js              daily check-in with streak rewards
     ads.js                  rewarded-ads provider INTERFACE + stub implementation
   compliance/
     filter.js               input/output keyword filter hooks (lists from config)
@@ -126,6 +132,24 @@ splash ──(waits for online boot)──> home: story shelf ──> storyDetai
 | Saves | `core/save.js`, `core/schema.js`, `net/cloudSync.js` | Local cache in localStorage (in-memory fallback) plus the cloud copy. Migration chain. Unreadable or newer-version local saves are backed up to `lalxs.save.corrupt.<ts>`, never silently destroyed |
 | Story mode | `story/engine.js`, `data/stories/` | Per-story thread `save.stories[storyId]`, identity setup, scripted prologue, then free play. Character mode keeps its own thread `save.heroines[id]`. Gallery unlocks are the union of both |
 | Suggested replies | `parser.js`, `engine.js`, `ui/components/suggestions.js` | Optional `suggestions[]` from the LLM, cleaned by the engine (blocklist, no echo, max 3) and shown as chips. Tapping a chip sends it as the player's turn |
+
+## The game loop (story mode)
+
+The chat box is the input method; the game is the loop around it. Character mode (profile → 自由聊天) stays the V1 free chat.
+
+| Mechanic | Data | Engine rule |
+| --- | --- | --- |
+| Stage behaviour | `config.affection.stages[].behaviour` (override: `heroine.stageBehaviour[5]` or `story.stageBehaviour[5]`) | The current stage's behaviour prompt is in every system prompt (`【关系阶段 · X · 行为准则】`), in both modes. A stage reached for the first time is celebrated; re-reaching it after a drop shows "关系回暖"; a drop shows "关系降温". |
+| Heart events with choices | `heroine.heartEvents[]` + `heroine.heartChoices[eventId] { prompt, options[2-3] }` | Crossing a threshold plays the written scene, then a **blocking** choice: free input returns `CHOICE_PENDING` (no LLM call, no turn spent) until `engine.choose()`. The option's `flag` becomes a key flag (never trimmed, rendered as `【她记得的选择】` every turn), plus optional `affection`, `memory`, `cold`/`warm`. All 10 heroines ship choices for all 4 thresholds. |
+| Written episodes | `story.episodes[]`: `{ id, title, goal, hook, opening[], objective { minGain, keywords, flags }, bonusFlags, maxTurns, next, coldNext, choicePoint, completeBeats, coldBeats }`, `kind: 'mend'` for the cold follow-up | The goal completes once met and at least `story.scriptedEpisodeMinTurns` (3) turns were played → results screen with **S/A/B** (points = affection gained + 3 per bonus flag; S ≥ minGain+6, A ≥ minGain+2) → `next`. Reaching `maxTurns` first ends it **cold** → `coldNext` (a different written episode), which returns to the main line afterwards. After the written episodes, generated episodes take over. Every flagship story ships 3 main episodes + 1 mend episode. |
+| Cold period | `config.tension`, `heroine.coldLines / coldStart / coldRecovery` | A turn at or below −3, or 2 negative turns in a row (or a choice with `cold: true`) starts a 4-turn cold period: gains are halved, her prompt turns cool and brief, the HUD shows 冷淡中. An apology (`tension.apologyKeywords` + her own keywords) or a `warm` option ends it early with her written recovery beat. |
+| Tension scenes | `heroine.tensions[]`: one `jealousy` and one `misunderstanding` each, with trigger `keywords`, `minStage`, beats and a choice | Triggered by what the player types, at most once per `tensionCooldownTurns` (8). The choice is blocking; a bad answer can start a cold period. |
+| Choice points | `episode.choicePoint { atTurn, prompt, options }`, surprises with `choice` | Offered alongside free input (non-blocking); typing instead drops it. Flags set here are called back later with `ifFlag` / `unlessFlag` on any written beat (episode openings already do this). |
+| Mood & surprise | `heroine.moods[]` (3 each), `heroine.surprises[]` (2 each) | One mood is rolled per app session per heroine (seeded, stable for the session): `【今日状态】` in the prompt, a tinted greeting, gates surprises. On a quiet story turn a seeded roll (`surprise.chance` 0.15, cooldown 6 turns) may play an unseen surprise. |
+| Daily rituals | `heroine.dailyGreetings`, `economy.dailyGreetingTurns`, `economy.checkinRewards` | First open of the day per heroine: greeting scene + 2 bonus turns. Home has a daily check-in with a streak (5,5,6,6,8,8,12 turns, cycling; a missed day restarts). |
+| Collection | `story/completion.js` | Per-story %: prologue + 4 heart events completed + 3 main episodes completed + endings. A story is **cleared** when its main ending (`main: true`, else the rarest) is reached. Shown on the shelf, the detail page (with the episode list and ratings) and the gallery. |
+
+In live mode the daily-greeting bonus is skipped (the server owns turns) and check-in still credits the local wallet only; a server endpoint for check-in is not part of the contract yet.
 
 ## Online architecture
 
@@ -292,6 +316,7 @@ The current schema is v4 (`core/schema.js`). v3 → v4 adds `updatedAt` (derived
 - suggestions parsing, engine cleaning, mock generation, chip controller and DOM chip send (`suggestions.test.mjs`)
 - story registry validation and heroine links (`stories.test.mjs`)
 - turns-exhausted handling, X-Player-Id on chat, server-checked turn gate, ad reporting, config resolution (`online.test.mjs`)
+- gameplay loop: shipped data coverage, stage behaviour switching, stage up/down/regained, heart-event blocking choice + flag persistence + callbacks, character-mode V1 heart events, episode goal completion + S/A/B rating, stalling into the mend episode and back, choice points, cold-period trigger/scaling/recovery, tension scenes, mood roll + greeting bonus, surprises, check-in streaks, SSR ending after the final heart choice, per-story completion (`gameplay.test.mjs`)
 - multi-intro schema and registry validation, intro selection, preview = played beats, second-person synopses, status header clock/weather, player-note cleaning and per-turn injection, ending conditions and periodic checks, memory panel (`supplement.test.mjs`)
 
 ## Known limits of V2.0

@@ -23,12 +23,19 @@ import { introsOf, introOf, startersOf } from './intros.js';
 import { newlyMetEndings } from './endings.js';
 import { initWorld, advanceWorld, renderStatus } from './status.js';
 import { createTurnsGate } from '../economy/turns.js';
+import { setKeyFlag, filterBeats, makePending, publicChoice, currentPending, pushPending, MAX_CHOICE_AFFECTION } from './choices.js';
+import { isCold, startCold, endCold, coldScale, updateCold, findTension } from './tension.js';
+import { sessionMood, pickSurprise } from './mood.js';
+import { episodeById, scriptedEpisodes, scriptedEpisodeFields, evaluateEpisode, noteInput } from './scripted.js';
+import { clamp } from '../core/util.js';
 import { TURNS_EXHAUSTED } from '../llm/openaiProvider.js';
 
 export const MAX_INPUT_CHARS = 200;
 
-export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine, getStory = () => null, now = () => Date.now() }) {
+export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine, getStory = () => null, now = () => Date.now(), sessionId }) {
   const stages = cfg.affection.stages;
+  const session = String(sessionId ?? now());
+  const tcfg = cfg.tension;
   const gate = turns || createTurnsGate({ authority: 'local', wallet, cost: cfg.economy.costPerMessage });
   const stageName = (hs) => stages[stageIndexFor(hs.affection, stages)].name;
 
@@ -60,11 +67,40 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
       if (!Array.isArray(hs.endings)) hs.endings = [];
       if (!hs.introId) hs.introId = introOf(story)?.id || '';
       if (hs.world === undefined) hs.world = null;
+      // gameplay state (supplement 2); threads from earlier builds get defaults
+      if (!Array.isArray(hs.pending)) hs.pending = [];
+      if (!Array.isArray(hs.keyFlags)) hs.keyFlags = [];
+      if (!hs.events || typeof hs.events !== 'object') hs.events = {};
+      if (!hs.choices || typeof hs.choices !== 'object') hs.choices = {};
+      if (!hs.scriptLog || typeof hs.scriptLog !== 'object') hs.scriptLog = {};
+      if (hs.cold === undefined) hs.cold = null;
+      if (!hs.episode.scriptId && !hs.episodes.length && !hs.turns.length && scriptedEpisodes(story).length) {
+        const intro = introOf(story, hs.introId);
+        Object.assign(hs.episode, scriptedEpisodeFields(scriptedEpisodes(story)[0]), intro?.firstEpisode || {});
+      }
     } else {
       hs = save.heroines[heroineId];
       if (!hs) hs = save.heroines[heroineId] = createHeroineSave(heroine, now());
     }
     return { heroine, story, hs };
+  }
+
+  /** Stage behaviour prompt: story override > heroine override > config default. */
+  function behaviourFor(idx, heroine, story) {
+    return story?.stageBehaviour?.[idx] || heroine.stageBehaviour?.[idx] || stages[idx]?.behaviour || '';
+  }
+
+  /** Everything the prompt needs about the game state of this turn. */
+  function playState(heroine, story, hs) {
+    const idx = stageIndexFor(hs.affection, stages);
+    const mood = sessionMood(hs, heroine, session);
+    return {
+      stage: stages[idx],
+      behaviour: behaviourFor(idx, heroine, story),
+      mood,
+      cold: story && isCold(hs) ? { turnsLeft: hs.cold.turnsLeft, reason: hs.cold.reason, tone: heroine.coldTone || '' } : null,
+      keyFlags: [...(hs.keyFlags || [])],
+    };
   }
 
   /** Resolved identity for prompts: nickname + role + the player note（设定卡）. */
@@ -188,28 +224,37 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
       hs.lastSceneTag = heroine.opening.sceneTag;
       return { kind: 'opening', title: heroine.opening.title, beats: heroine.opening.beats, sceneTag: heroine.opening.sceneTag, moodTag: 'neutral', suggestions };
     }
+    const pending = publicChoice(currentPending(hs));
     if (cfg.features.dailyGreeting && !hs.daily.greeted) {
       hs.daily.greeted = true;
       const idx = stageIndexFor(hs.affection, stages);
       const line = heroine.dailyGreetings?.[idx] || heroine.dailyGreetings?.[0] || '你来了。';
+      const mood = sessionMood(hs, heroine, session);
+      // daily ritual: a small turn bonus for the first open of the day (server mode: the server decides)
+      const bonus = gate.authority === 'local' ? cfg.economy.dailyGreetingTurns || 0 : 0;
+      if (bonus) save.wallet.bonus = (save.wallet.bonus || 0) + bonus;
       return {
         kind: 'greeting',
         title: '今日问候',
         beats: [
           { type: 'narration', text: `新的一天。${heroine.name}看见你，${(heroine.mannerisms || ['冲你笑了笑'])[idx % (heroine.mannerisms?.length || 1)]}。` },
+          ...(mood?.greeting ? [{ type: 'narration', text: mood.greeting }] : []),
           { type: 'line', who: '@heroine', text: line },
         ],
         sceneTag: hs.lastSceneTag,
         moodTag: 'happy',
         suggestions,
         status,
+        bonus,
+        mood: mood ? { id: mood.id, name: mood.name } : null,
+        pending,
       };
     }
     const last = [...hs.turns].reverse().find((t) => t.role === 'heroine');
     const beats = last
       ? [...(last.narration ? [{ type: 'narration', text: last.narration }] : []), ...(last.dialogue || []).map((d) => ({ type: 'line', who: d.who, text: d.text }))]
       : [{ type: 'narration', text: `${heroine.name}还在原地，像是在等你开口。` }];
-    return { kind: 'resume', title: '', beats, sceneTag: hs.lastSceneTag, moodTag: hs.lastMoodTag, suggestions, status };
+    return { kind: 'resume', title: '', beats, sceneTag: hs.lastSceneTag, moodTag: hs.lastMoodTag, suggestions, status, pending };
   }
 
   function normalizeWho(who, heroine) {
@@ -240,16 +285,26 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
       return { ok: true, blocked: true, beats: [{ type: 'narration', text: BLOCKED_INPUT_NARRATION }], sceneTag: hs.lastSceneTag, moodTag: 'neutral', affection: null, heartEvents: [], episode: null, suggestions: [...(hs.lastSuggestions || [])] };
     }
 
+    // a blocking scene (heart event / tension) replaces free chat until its choice is made
+    const pendingNow = story ? currentPending(hs) : null;
+    if (pendingNow?.blocking) return { ok: false, error: 'CHOICE_PENDING', choice: publicChoice(pendingNow), beats: [], suggestions: [] };
+
     const receipt = gate.spend(save, cfg.economy.costPerMessage);
     if (!receipt) return { ok: false, error: 'NO_TURNS', source: 'local' };
+    // typing instead of picking drops an optional choice point
+    if (pendingNow && !pendingNow.blocking) {
+      hs.pending.shift();
+      hs.choices[`${pendingNow.source}:${pendingNow.id}`] = 'skipped';
+    }
 
     const sName = stageName(hs);
     const identity = identityOf(story, hs);
     if (story && !hs.world) hs.world = initWorld({ intro: { ...introOf(story, hs.introId), sceneTag: hs.lastSceneTag }, now: now() });
-    const { messages, tokens, included } = buildTurnMessages({ heroine, hs, input, cfg, stageName: sName, story, identity, status: statusOf(story, heroine, hs)?.text || '' });
+    const play = playState(heroine, story, hs);
+    const { messages, tokens, included } = buildTurnMessages({ heroine, hs, input, cfg, stageName: sName, story, identity, status: statusOf(story, heroine, hs)?.text || '', play });
     let raw;
     try {
-      raw = await llm.ask(messages, { kind: 'turn', heroine, hs, input, story, identity });
+      raw = await llm.ask(messages, { kind: 'turn', heroine, hs, input, story, identity, cold: play.cold, mood: play.mood });
     } catch (err) {
       gate.refund(save, receipt);
       if (err?.code === TURNS_EXHAUSTED) {
@@ -264,9 +319,20 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     const dialogue = parsed.dialogue.slice(0, 4).map((d) => ({ who: normalizeWho(d.who, heroine), text: truncate(filters.output.mask(d.text), 300) }));
 
     // affection: engine-owned
-    const { delta, reasons } = computeDelta({ llmDelta: parsed.affectionDelta, input, heroine, hs, cfg: cfg.affection });
+    const computed = computeDelta({ llmDelta: parsed.affectionDelta, input, heroine, hs, cfg: cfg.affection });
+    const reasons = [...computed.reasons];
+    const delta = story ? coldScale(computed.delta, hs, tcfg) : computed.delta;
+    if (delta !== computed.delta) reasons.push('cold');
     hs.daily.firstChatDone = true;
+    const stageBefore = stageIndexFor(hs.affection, stages);
     const aff = applyAffection(hs, delta, cfg.affection);
+    const cold = story ? updateCold(hs, { delta: aff.delta, input, heroine, t: tcfg }) : { state: 'none' };
+    if (cold.state === 'ended') cold.beats = filterBeats(fillBeats(heroine.coldRecovery?.beats || [{ type: 'narration', text: `${heroine.name}的语气终于软了下来。` }], identity), hs);
+    if (cold.state === 'started') cold.beats = filterBeats(fillBeats(heroine.coldStart?.beats || [{ type: 'narration', text: `${heroine.name}没有再说话，气氛一下子冷了下来。` }], identity), hs);
+    if (story && hs.episode.scriptId) {
+      hs.episode.gained = (hs.episode.gained || 0) + aff.delta;
+      noteInput(episodeById(story, hs.episode.scriptId), hs, input);
+    }
 
     // scene + mood validation
     const scenes = allowedScenes(heroine);
@@ -304,22 +370,54 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     hs.episode.turnCount += 1;
     hs.stats.totalTurns += 1;
 
-    // heart events
-    const heartEvents = [];
-    for (const idx of aff.crossed) {
-      for (const ev of (heroine.heartEvents || []).filter((e) => e.stage === idx)) {
-        const id = `${heroine.id}:${ev.id}`;
-        if (unlock(hs, id)) heartEvents.push({ ...ev, galleryId: id, stageName: stages[idx].name });
+    // heart events (story mode: a scripted scene with a real choice that replaces free chat)
+    const heartEvents = triggerHeartEvents(hs, heroine, story, aff.crossed, identity);
+
+    // tension: jealousy / misunderstanding scenes from her data
+    let tension = null;
+    if (story && !heartEvents.length) {
+      const ts = findTension(heroine, hs, { input, stageIndex: hs.stageIndex, stages, cooldownTurns: tcfg.tensionCooldownTurns });
+      if (ts) {
+        hs.lastTensionTurn = hs.stats.totalTurns;
+        if (!Array.isArray(hs.tensionsSeen)) hs.tensionsSeen = [];
+        if (!hs.tensionsSeen.includes(ts.id)) hs.tensionsSeen.push(ts.id);
+        if (ts.choice) pushPending(hs, makePending({ source: 'tension', id: ts.id, def: ts.choice, blocking: true }));
+        tension = { id: ts.id, kind: ts.kind, title: ts.title || '', beats: filterBeats(fillBeats(ts.beats, identity), hs), choice: ts.choice ? publicChoice(currentPending(hs)) : null };
       }
     }
 
-    // infinite episodes
+    // episodes: written episodes close on goal / stall; generated ones on length / arc
     let episode = null;
-    const reason = shouldCloseEpisode(hs, parsed, cfg.story);
-    if (reason) {
-      const ask = (msgs, meta) => llm.ask(msgs, { ...meta, heroine, hs, story, identity });
-      episode = { reason, ...(await rollEpisode({ heroine, hs, cfg, ask, stageName: stageName(hs), hintSummary: parsed.episodeSummary, now: now(), story, identity })) };
-      if (hs.world) hs.world.nextDay = true; // the next episode starts on a new in-world day
+    const ask = (msgs, meta) => llm.ask(msgs, { ...meta, heroine, hs, story, identity });
+    if (story && hs.episode.scriptId) episode = await closeScripted(hs, heroine, story, identity, ask, parsed.episodeSummary);
+    else {
+      const reason = shouldCloseEpisode(hs, parsed, cfg.story);
+      if (reason) {
+        episode = { reason, ...(await rollEpisode({ heroine, hs, cfg, ask, stageName: stageName(hs), hintSummary: parsed.episodeSummary, now: now(), story, identity })) };
+        if (hs.world) hs.world.nextDay = true; // the next episode starts on a new in-world day
+      }
+    }
+
+    // written choice point inside the current episode (offered alongside free input)
+    let choicePoint = null;
+    const curEp = story ? episodeById(story, hs.episode.scriptId) : null;
+    if (curEp?.choicePoint && !hs.episode.choiceOffered && !episode && hs.episode.turnCount >= curEp.choicePoint.atTurn && !currentPending(hs)) {
+      hs.episode.choiceOffered = true;
+      pushPending(hs, makePending({ source: 'episode', id: `${curEp.id}`, def: curEp.choicePoint, blocking: false }));
+      choicePoint = publicChoice(currentPending(hs));
+    }
+
+    // surprise: only on an otherwise quiet turn
+    let surprise = null;
+    if (story && !heartEvents.length && !tension && !choicePoint && !episode && cold.state === 'none') {
+      const sp = pickSurprise(heroine, hs, { stageIndex: hs.stageIndex, stages, mood: play.mood, chance: cfg.surprise.chance, cooldownTurns: cfg.surprise.cooldownTurns, seed: `${story.id}|${session}` });
+      if (sp) {
+        hs.lastSurpriseTurn = hs.stats.totalTurns;
+        if (!Array.isArray(hs.surprisesSeen)) hs.surprisesSeen = [];
+        hs.surprisesSeen.push(sp.id);
+        if (sp.choice && !currentPending(hs)) pushPending(hs, makePending({ source: 'surprise', id: sp.id, def: sp.choice, blocking: false }));
+        surprise = { id: sp.id, title: sp.title, beats: filterBeats(fillBeats(sp.beats, identity), hs), choice: sp.choice ? publicChoice(currentPending(hs)) : null };
+      }
     }
 
     // endings: checked periodically, and whenever the stage changes or an episode closes
@@ -340,13 +438,120 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
       sceneTag,
       moodTag,
       affection: { ...aff, reasons },
-      stage: { index: hs.stageIndex, name: stages[hs.stageIndex].name, up: aff.crossed.length > 0 },
+      stage: stageResult(stageBefore, hs, aff),
       heartEvents,
       episode,
+      cold,
+      tension,
+      choicePoint,
+      surprise,
+      mood: play.mood ? { id: play.mood.id, name: play.mood.name } : null,
+      pending: publicChoice(currentPending(hs)),
       debug: { tokens, included, parseSource: parsed.source },
       balance: gate.balance(save),
     };
   }
 
-  return { ensure, ensureStory, enter, sendTurn, setIdentity, setIntro, setPlayerNote, checkEndings, stageName, prologueBeats, identityOf, statusOf, turns: gate };
+  /** Stage change of a turn/choice. `first` = a stage never reached before (celebrated); re-reaching one after a drop is `regained`. */
+  function stageResult(before, hs, aff) {
+    const idx = stageIndexFor(hs.affection, stages);
+    const peak = Number.isInteger(hs.peakStage) ? hs.peakStage : before;
+    const up = aff.crossed.length > 0;
+    const first = up && idx > peak;
+    hs.peakStage = Math.max(peak, idx);
+    return { index: idx, name: stages[idx].name, up, first, regained: up && !first, down: idx < before, from: stages[before].name, behaviour: up || idx < before ? stages[idx].behaviour : undefined };
+  }
+
+  /** Unlock heart events for crossed stages; in story mode queue their blocking choices. */
+  function triggerHeartEvents(hs, heroine, story, crossed, identity) {
+    const out = [];
+    for (const idx of crossed) {
+      for (const ev of (heroine.heartEvents || []).filter((e) => e.stage === idx)) {
+        const id = `${heroine.id}:${ev.id}`;
+        if (!unlock(hs, id)) continue;
+        const def = story ? heroine.heartChoices?.[ev.id] || ev.choice : null;
+        if (!hs.events) hs.events = {};
+        if (def) pushPending(hs, makePending({ source: 'heart', id: ev.id, def, blocking: true }));
+        else hs.events[ev.id] = { done: true };
+        const beats = story ? filterBeats(fillBeats(ev.beats, identity), hs) : ev.beats;
+        out.push({ ...ev, beats, galleryId: id, stageName: stages[idx].name, behaviour: stages[idx].behaviour, choice: def ? { prompt: def.prompt, options: def.options.map((o) => ({ id: o.id, label: o.label })) } : null });
+      }
+    }
+    return out;
+  }
+
+  /** Close the current written episode if its goal is met or it stalled; open the follow-up. */
+  async function closeScripted(hs, heroine, story, identity, ask, hintSummary) {
+    const ev = evaluateEpisode(story, hs, cfg.story);
+    if (!ev) return null;
+    const next = ev.nextId ? episodeById(story, ev.nextId) : null;
+    const returnTo = ev.outcome === 'cold' && next?.kind === 'mend' ? ev.returnTo : null;
+    hs.scriptLog[ev.ep.id] = { outcome: ev.outcome, rating: ev.rating, points: ev.points, episode: hs.episode.index };
+    const gained = hs.episode.gained || 0;
+    const rolled = await rollEpisode({ heroine, hs, cfg, ask, stageName: stageName(hs), hintSummary, now: now(), story, identity, nextSeed: next });
+    if (next) Object.assign(hs.episode, scriptedEpisodeFields(next, returnTo ? { returnTo } : {}));
+    if (hs.world) hs.world.nextDay = true;
+    const closingBeats = ev.outcome === 'complete' ? ev.ep.completeBeats : ev.ep.coldBeats;
+    return {
+      reason: ev.outcome === 'complete' ? 'goal_complete' : 'stalled',
+      ...rolled,
+      opened: { ...hs.episode },
+      result: { outcome: ev.outcome, rating: ev.rating, points: ev.points, gained, bonusFlags: ev.bonusFlags, scriptId: ev.ep.id, beats: filterBeats(fillBeats(closingBeats || [], identity), hs) },
+      openingBeats: next ? filterBeats(fillBeats(next.opening || [], identity), hs) : [],
+    };
+  }
+
+  /**
+   * Resolve the current pending choice (heart event, tension scene, episode choice point, surprise).
+   * No LLM call, no turn spent. Applies the option's flag, memory, affection and cold/warm effects.
+   */
+  async function choose(save, heroineId, optionId, opts = {}) {
+    const { heroine, story } = resolve(save, heroineId, opts);
+    const hs = ensure(save, heroineId, opts);
+    const p = currentPending(hs);
+    if (!p) return { ok: false, error: 'NO_CHOICE' };
+    const opt = p.options.find((o) => o.id === optionId);
+    if (!opt) return { ok: false, error: 'UNKNOWN_OPTION' };
+    hs.pending.shift();
+    const identity = identityOf(story, hs);
+    hs.choices[`${p.source}:${p.id}`] = opt.id;
+    setKeyFlag(hs, opt.flag);
+    if (opt.memory) hs.bible.facts = pushCapped(hs.bible.facts, [truncate(opt.memory, 40)], cfg.story.bibleListMax);
+    if (p.source === 'heart') hs.events[p.id] = { done: true, option: opt.id };
+    const stageBefore = stageIndexFor(hs.affection, stages);
+    let d = clamp(Math.round(opt.affection || 0), -MAX_CHOICE_AFFECTION, MAX_CHOICE_AFFECTION);
+    d = coldScale(d, hs, tcfg);
+    if (d > 0) d = Math.min(d, Math.max(0, cfg.affection.dailyGainCap - hs.daily.gained));
+    const aff = applyAffection(hs, d, cfg.affection);
+    if (hs.episode.scriptId) hs.episode.gained = (hs.episode.gained || 0) + aff.delta;
+    let cold = { state: isCold(hs) ? 'active' : 'none' };
+    if (opt.warm && isCold(hs)) {
+      endCold(hs);
+      cold = { state: 'ended', recovered: true };
+    } else if (opt.cold && !isCold(hs)) {
+      startCold(hs, 'choice', tcfg.coldTurns);
+      cold = { state: 'started', turnsLeft: tcfg.coldTurns, reason: 'choice' };
+    }
+    const beats = filterBeats(fillBeats(opt.beats, identity), hs);
+    const ts = now();
+    hs.turns.push({ role: 'player', text: opt.label, ts, ep: hs.episode.index, choice: true });
+    hs.turns.push({ role: 'heroine', text: beats.filter((b) => b.type === 'line').map((b) => b.text).join(' '), narration: beats.filter((b) => b.type === 'narration').map((b) => b.text).join(''), dialogue: beats.filter((b) => b.type === 'line').map((b) => ({ who: heroine.name, text: b.text })), sceneTag: hs.lastSceneTag, moodTag: hs.lastMoodTag, ts, ep: hs.episode.index });
+    if (hs.turns.length > cfg.story.storedTurnsMax) hs.turns.splice(0, hs.turns.length - cfg.story.storedTurnsMax);
+    const heartEvents = triggerHeartEvents(hs, heroine, story, aff.crossed, identity);
+    let episode = null;
+    if (story && hs.episode.scriptId) {
+      const ev = evaluateEpisode(story, hs, cfg.story);
+      if (ev?.outcome === 'complete') episode = await closeScripted(hs, heroine, story, identity, (msgs, meta) => llm.ask(msgs, { ...meta, heroine, hs, story, identity }), '');
+    }
+    const endings = story?.endings?.length ? checkEndings(save, story.id) : [];
+    return { ok: true, source: p.source, id: p.id, option: { id: opt.id, label: opt.label, flag: opt.flag || null }, beats, affection: aff, stage: stageResult(stageBefore, hs, aff), heartEvents, cold, episode, endings, pending: publicChoice(currentPending(hs)) };
+  }
+
+  /** The pending choice the UI should show (or null). */
+  function pendingChoice(save, heroineId, opts = {}) {
+    const hs = ensure(save, heroineId, opts);
+    return publicChoice(currentPending(hs));
+  }
+
+  return { ensure, ensureStory, enter, sendTurn, choose, pendingChoice, setIdentity, setIntro, setPlayerNote, checkEndings, stageName, prologueBeats, identityOf, statusOf, playState, behaviourFor, turns: gate };
 }

@@ -61,10 +61,12 @@ export function mockSuggestions({ heroine, mood, input, rnd, identity }) {
 }
 
 function turnReply(meta) {
-  const { heroine, hs, input, identity } = meta;
+  const { heroine, hs, input, identity, cold } = meta;
   const rnd = seededRandom(hashStr(`${heroine.id}|${input}|${hs.stats.totalTurns}`));
-  const d = detect(input, heroine);
-  const lines = heroine.mockLines?.[d.mood] || heroine.mockLines?.neutral || ['嗯。'];
+  let d = detect(input, heroine);
+  // a cold period (engine state) makes her brief and hard to please
+  if (cold) d = { mood: 'annoyed', delta: Math.min(d.delta, 0), kw: undefined };
+  const lines = (cold && heroine.coldLines?.length ? heroine.coldLines : null) || heroine.mockLines?.[d.mood] || heroine.mockLines?.neutral || ['嗯。'];
   const mannerism = pick(heroine.mannerisms || ['看着你'], rnd);
   const narration = `${heroine.name}${mannerism}，${pick(NARRATION[d.mood], rnd)}`;
   const first = pick(lines, rnd);

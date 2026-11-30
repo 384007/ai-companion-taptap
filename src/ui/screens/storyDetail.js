@@ -9,6 +9,8 @@ import { createPortrait } from '../components/portrait.js';
 import { storyProgress } from '../../story/progress.js';
 import { resolveIdentity } from '../../story/identity.js';
 import { introsOf, introOf } from '../../story/intros.js';
+import { storyCompletion } from '../../story/completion.js';
+import { mainEpisodes } from '../../story/scripted.js';
 import { RARITY_LABEL, endingRequirement, endingReached } from '../../story/endings.js';
 
 /** Placeholder identity for the preview before the player has chosen one. */
@@ -107,7 +109,10 @@ export function storyDetailScreen(ctx, { storyId }) {
           el('div', { class: 'eyebrow', text: `STORY · ${h.pinyin || h.name}` }),
           el('div', { class: 'title-l', style: { marginTop: '6px' }, text: story.title }),
           el('div', { class: 'serif hookline', text: story.hook }),
-          el('div', { class: 'tags' }, story.tags.map((t) => el('span', { class: 'chip', text: t }))),
+          el('div', { class: 'tags' }, story.tags.map((t) => el('span', { class: 'chip', text: t })), (() => {
+            const c = storyCompletion(save, story, h);
+            return el('span', { class: `chip${c.cleared ? ' gold' : ''}`, text: c.cleared ? `已通关 · ${c.pct}%` : `收集 ${c.pct}%` });
+          })()),
         ),
       ),
       el(
@@ -122,6 +127,17 @@ export function storyDetailScreen(ctx, { storyId }) {
         el('div', { class: 'sec-title', text: '序 章 预 览' }),
         el('div', { class: 'faint hint-s', text: who ? '进入故事后，这些段落会原样播放。' : '进入故事后，这些段落会原样播放；〔〕中的内容会替换为你设定的身份。' }),
         preview,
+        mainEpisodes(story).length ? el('div', { class: 'sec-title', text: '剧 集' }) : null,
+        mainEpisodes(story).length
+          ? el(
+              'ol',
+              { class: 'ep-list' },
+              mainEpisodes(story).map((e, i) => {
+                const log = thread?.scriptLog?.[e.id];
+                return el('li', { class: log ? `done ${log.outcome}` : '' }, el('div', { class: 'nm', text: `第${i + 1}话「${e.title}」` }), el('div', { class: 'ds faint', text: `目标：${e.goal}` }), log ? el('span', { class: 'grade', text: log.outcome === 'complete' ? log.rating : '冷' }) : null);
+              }),
+            )
+          : null,
         el('div', { class: 'sec-title', text: '登 场 人 物' }),
         el(
           'button',

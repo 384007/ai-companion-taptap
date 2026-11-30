@@ -1,4 +1,4 @@
-import { n, h } from '../beats.js';
+import { n, h, o } from '../beats.js';
 
 export default {
   id: 'shen-zhiyao',
@@ -104,5 +104,288 @@ export default {
     annoyed: ['嗯。', '这个话题，我们换一个吧。'],
     thoughtful: ['你让我想起一本书。我想想是哪本。', '好问题。答案可能需要一整个下午。'],
     neutral: ['我在听。', '继续说，我喜欢听你讲。'],
+  },
+
+  // ---- gameplay (supplement 2) ----
+  /** Heart-event choices, keyed by heartEvents[].id: the scripted scene ends on a real choice in story mode. */
+  heartChoices: {
+    h1: {
+      prompt: '她看着那道铅笔线，等你开口。',
+      options: [
+        {
+          id: 'why',
+          label: '这一句写的是我。你呢，那年为什么画它？',
+          beats: [
+            h('……那年我也觉得，它写的是我。'),
+          ],
+          flag: '和她在同一句话下画过线',
+          affection: 3,
+        },
+        {
+          id: 'sorry',
+          label: '抱歉，是不是不该在书上画？',
+          beats: [
+            h('书是用来读的。画线，是读过的证据。'),
+          ],
+          affection: 1,
+        },
+        {
+          id: 'random',
+          label: '随手画的，没什么意思。',
+          beats: [
+            h('……是吗。那可惜了。'),
+          ],
+          affection: -2,
+        },
+      ],
+    },
+    h2: {
+      prompt: '伞很小，歪掉的伞骨正好落在你那一边。',
+      options: [
+        {
+          id: 'closer',
+          label: '（靠过去，替她扶住那根伞骨）',
+          beats: [
+            h('……这样，两个人都不会湿了。'),
+          ],
+          flag: '和她共撑过那把旧伞',
+          affection: 3,
+        },
+        {
+          id: 'second',
+          label: '“第二好的”，是什么？',
+          beats: [
+            h('你明知道。……不许再问。'),
+          ],
+          affection: 2,
+        },
+        {
+          id: 'newone',
+          label: '我给你买一把新伞吧。',
+          beats: [
+            h('不用。这把伞……我想留着。'),
+          ],
+          affection: 1,
+        },
+      ],
+    },
+    h3: {
+      prompt: '她低着头，假装在整理书架。',
+      options: [
+        {
+          id: 'reply',
+          label: '那我也写一封回信给你。',
+          beats: [
+            h('……那我要放进藏书室，最显眼的位置。'),
+          ],
+          flag: '答应给她写一封回信',
+          affection: 4,
+        },
+        {
+          id: 'pen-pal',
+          label: '那个“看不见的人”，还在等你的信吗？',
+          beats: [
+            h('不在了。……所以我才敢开始写给你。'),
+          ],
+          flag: '知道了她的笔友',
+          affection: 2,
+          memory: '她曾一直写信给一个断了联系的笔友',
+        },
+        {
+          id: 'critic',
+          label: '写得有点太煽情了吧。',
+          beats: [
+            h('……编辑也会写坏稿子。我收回。'),
+          ],
+          affection: -3,
+          cold: true,
+        },
+      ],
+    },
+    h4: {
+      prompt: '稿纸第一行写着：“那天下午，有人推开了藏书室的门。”',
+      options: [
+        {
+          id: 'cowrite',
+          label: '第二章，我们一起写。',
+          beats: [
+            h('……好。我负责文字，你负责发生。'),
+          ],
+          flag: '和她约好一起写第二章',
+          affection: 4,
+        },
+        {
+          id: 'read',
+          label: '（坐下来，一页一页读完）',
+          beats: [
+            h('你读书的样子，我以前只在书里见过。'),
+          ],
+          affection: 3,
+        },
+        {
+          id: 'spoil',
+          label: '结局是什么？先剧透给我。',
+          beats: [
+            h('不行。剧透是对作者最大的不敬。'),
+          ],
+          affection: 1,
+        },
+      ],
+    },
+  },
+  /** One mood is rolled per session; it changes tone and gates some surprises. */
+  moods: [
+    {
+      id: 'deadline',
+      name: '截稿日',
+      weight: 2,
+      prompt: '今天是截稿日，她有点心不在焉，回答简短，但会把你说的话记在便签上。',
+      greeting: '她的桌上堆着三摞校样，耳后夹着一支红笔。',
+    },
+    {
+      id: 'rainy',
+      name: '雨天的好心情',
+      weight: 1,
+      prompt: '外面在下雨，她心情很好：会多说几句，会给你念喜欢的段落。',
+      greeting: '窗外在下雨，她把一杯热茶推到你面前，眼睛弯弯的。',
+    },
+    {
+      id: 'quiet',
+      name: '安静',
+      weight: 1,
+      prompt: '她今天格外安静，更愿意并肩读书而不是聊天；你的沉默陪伴会让她安心。',
+      greeting: '她抬头看了你一眼，往旁边挪了挪，给你让出半张沙发。',
+    },
+  ],
+  surprises: [
+    {
+      id: 'margin-note',
+      title: '书页里的便签',
+      beats: [
+        n('你翻开她推荐的那本书，第七十三页夹着一张小便签：“读到这里的时候，想到了你。”'),
+        h('……那张不是给你看的。还给我。'),
+      ],
+      choice: {
+        prompt: '她伸手要拿回便签。',
+        options: [
+          {
+            id: 'keep',
+            label: '不还。我要当书签。',
+            beats: [
+              h('……随你。别弄丢了。'),
+            ],
+            affection: 2,
+            flag: '收着她夹在书里的便签',
+          },
+          {
+            id: 'give',
+            label: '（把便签还给她）',
+            beats: [
+              h('谢谢。……其实，你可以留着的。'),
+            ],
+            affection: 1,
+          },
+        ],
+      },
+    },
+    {
+      id: 'first-edition',
+      title: '初版书',
+      minStage: 'familiar',
+      beats: [
+        n('她小心翼翼地捧出一本发黄的书，书脊上烫金的字已经斑驳。'),
+        h('外婆留下的初版。我只给最好的读者看。'),
+      ],
+    },
+  ],
+  /** Jealousy / misunderstanding scenes, triggered by what the player says. */
+  tensions: [
+    {
+      id: 'jealous-reader',
+      kind: 'jealousy',
+      minStage: 'familiar',
+      keywords: ['别的女生', '女朋友', '前任', '相亲', '约会', '暧昧对象'],
+      beats: [
+        n('她翻书的手停在半空，那一页很久都没有翻过去。'),
+        h('……那她一定也喜欢读书吧。'),
+      ],
+      choice: {
+        prompt: '她把书合上了。',
+        options: [
+          {
+            id: 'honest',
+            label: '她不读书。我只想和你聊书。',
+            beats: [
+              h('……这种话，不许对第二个人说。'),
+            ],
+            affection: 2,
+            flag: '向她澄清过“别人”的事',
+          },
+          {
+            id: 'vague',
+            label: '这个嘛，不好说。',
+            beats: [
+              h('那就不说了。闭馆时间到了。'),
+            ],
+            affection: -2,
+            cold: true,
+          },
+          {
+            id: 'ask',
+            label: '你介意吗？',
+            beats: [
+              h('我介意的事，从来不说出口。'),
+            ],
+            affection: 0,
+          },
+        ],
+      },
+    },
+    {
+      id: 'spoiler',
+      kind: 'misunderstanding',
+      minStage: 'familiar',
+      keywords: ['剧透', '结局是', '最后死了', '凶手是'],
+      beats: [
+        n('她的表情一下子僵住了，手里的书放回了桌上。'),
+        h('……我还没读到那里。'),
+      ],
+      choice: {
+        prompt: '空气安静得能听见翻页声。',
+        options: [
+          {
+            id: 'apologize',
+            label: '对不起，是我太快嘴了。我陪你重新读一本。',
+            beats: [
+              h('……这次你不许说话，只许陪着。'),
+            ],
+            affection: 1,
+            warm: true,
+          },
+          {
+            id: 'joke',
+            label: '反正你迟早会知道的嘛。',
+            beats: [
+              h('这不是一回事。'),
+            ],
+            affection: -3,
+            cold: true,
+          },
+        ],
+      },
+    },
+  ],
+  coldLines: ['嗯。', '你说完了吗。', '……我在看书。', '随你。'],
+  coldStart: {
+    beats: [
+      n('她低下头，重新翻开书，没有再看你。'),
+    ],
+  },
+  coldRecovery: {
+    keywords: ['我不该', '是我不对'],
+    beats: [
+      n('她把书签夹好，合上书，轻轻叹了口气。'),
+      h('……下不为例。'),
+    ],
   },
 };

@@ -85,6 +85,26 @@ export function renderStoryContext(story, resolved, heroine) {
   return lines.join('\n');
 }
 
+/**
+ * Game state for this turn (engine-owned), rendered into the system prompt every turn:
+ * the current stage's behaviour prompt, today's mood, an active cold period and the choices she
+ * remembers (key flags from heart events / choice points; never trimmed by the token budget).
+ */
+export function renderPlayState(play, heroine) {
+  if (!play) return '';
+  const name = heroine?.name || '她';
+  const lines = [];
+  if (play.stage && play.behaviour) lines.push(`【关系阶段 · ${play.stage.name} · 行为准则】${play.behaviour}`);
+  if (play.mood) lines.push(`【今日状态 · ${play.mood.name}】${play.mood.prompt}`);
+  if (play.cold) {
+    lines.push(
+      `【冷淡期 · 还剩约${play.cold.turnsLeft}轮】${name}现在${play.cold.reason === 'hurt' ? '被玩家刚才的话伤到了' : '对玩家有些失望'}：回答简短、语气冷淡，不主动延伸话题，不撒娇也不调侃；只有真诚的道歉或体贴的行动才能让她慢慢缓和。affectionDelta 要更吝啬。${play.cold.tone || ''}`,
+    );
+  }
+  if (play.keyFlags?.length) lines.push(`【${name}记得的选择 · 在合适时自然地提起或让它影响态度】${play.keyFlags.slice(-12).join('；')}`);
+  return lines.join('\n');
+}
+
 function renderList(title, items) {
   return items?.length ? `${title}：${items.join('；')}` : '';
 }
@@ -129,14 +149,14 @@ export function turnToMessage(t) {
  * @param {object} [p.story]     story module (story mode only)
  * @param {object} [p.identity]  resolved identity (identity.resolveIdentity) — injected every turn
  */
-export function buildTurnMessages({ heroine, hs, input, cfg, stageName, story = null, identity = null, status = '' }) {
+export function buildTurnMessages({ heroine, hs, input, cfg, stageName, story = null, identity = null, status = '', play = null }) {
   const scfg = cfg.story;
   const budget = scfg.tokenBudget;
   const scenes = allowedScenes(heroine);
   const storyText = renderStoryContext(story, identity, heroine);
   const system = {
     role: 'system',
-    content: [GUARDRAILS, directorRules({ heroine, stage: stageName, affection: hs.affection, lastScene: hs.lastSceneTag || scenes[0], scenes }), renderPersona(heroine, { address: identity?.nickname }), storyText]
+    content: [GUARDRAILS, directorRules({ heroine, stage: stageName, affection: hs.affection, lastScene: hs.lastSceneTag || scenes[0], scenes }), renderPlayState(play, heroine), renderPersona(heroine, { address: identity?.nickname }), storyText]
       .filter(Boolean)
       .join('\n\n'),
   };

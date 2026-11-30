@@ -69,4 +69,118 @@ export default {
       ],
     },
   ],
+  /** Written episodes: e1 -> e2 -> e3 main line; a stalled episode ends cold into the mend episode. */
+  episodes: [
+    {
+      id: 'makeover-ep',
+      title: '十分钟改造计划',
+      goal: '接受她的“改造”，并真心夸一次她的眼光',
+      hook: '结账时，她的银行卡被拒了一次，她笑着换了另一张。',
+      opening: [
+        n('试衣间外，她抱着一摞衣服，像抱着一摞作品。'),
+        h('一件一件来！不许嫌麻烦！'),
+      ],
+      objective: { minGain: 4, keywords: ['眼光', '好看', '厉害', '时尚'] },
+      maxTurns: 8,
+      next: 'hotpot-night',
+      coldNext: 'out-of-style',
+      completeBeats: [
+        n('你站在镜子前，几乎认不出自己。她在身后得意地叉腰：“九十分起步！”'),
+      ],
+      coldBeats: [
+        n('十分钟到了。她看着你随便套上的衣服，叹了口气：“……算了，下次再救你。”'),
+      ],
+    },
+    {
+      id: 'hotpot-night',
+      title: '火锅与心事',
+      goal: '在火锅店里，让她说说自己为什么转行',
+      hook: '她说起爸爸时，筷子停了一下。',
+      opening: [
+        n('九宫格里的红油翻滚着。'),
+        h('说好每周末的！你迟到了三分钟！', { ifFlag: '答应每周末陪她吃火锅' }),
+      ],
+      objective: { minGain: 5, keywords: ['为什么', '转行', '梦想', '会计', '陪你'] },
+      maxTurns: 10,
+      next: 'last-line',
+      coldNext: 'out-of-style',
+      bonusFlags: ['对她说过“你很靠谱”'],
+      choicePoint: {
+        atTurn: 2,
+        prompt: '她夹起一片毛肚，问你：“你觉得我是不是很不靠谱？”',
+        options: [
+          {
+            id: 'reliable',
+            label: '你是我见过最靠谱的人。',
+            beats: [
+              h('……真的？你别骗我。'),
+            ],
+            flag: '对她说过“你很靠谱”',
+            affection: 3,
+          },
+          {
+            id: 'brave',
+            label: '敢从会计转行做设计，很勇敢。',
+            beats: [
+              h('……你懂我！'),
+            ],
+            affection: 2,
+          },
+          {
+            id: 'kinda',
+            label: '是有一点啦。',
+            beats: [
+              h('……哦。'),
+            ],
+            affection: -2,
+          },
+        ],
+      },
+      completeBeats: [
+        n('锅底快烧干了。她第一次没有笑，认认真真地讲完了自己的故事。'),
+      ],
+      coldBeats: [
+        n('她一直在笑，一直在说别的。那件事，她终究没有说出口。'),
+      ],
+    },
+    {
+      id: 'last-line',
+      title: '最后一行',
+      goal: '陪她去还清那笔债的最后一笔',
+      hook: '她的日历上，下周三画着一个红圈。',
+      opening: [
+        n('银行的叫号屏一闪一闪。她攥着那张单子，手心都是汗。'),
+        h('上次你说我靠谱……我今天就靠谱给你看！', { ifFlag: '对她说过“你很靠谱”' }),
+      ],
+      objective: { minGain: 6, keywords: ['陪你', '一起', '了不起', '划掉'] },
+      maxTurns: 10,
+      coldNext: 'out-of-style',
+      bonusFlags: ['陪她划掉了债务表最后一行', '对她说过“你很靠谱”'],
+      completeBeats: [
+        n('走出银行，她把那张表撕得粉碎，扬在风里。'),
+        h('自由啦！今天的火锅我请！最贵的那家！'),
+      ],
+      coldBeats: [
+        n('她一个人去了银行。回来时，只发了一个笑脸给你。'),
+      ],
+    },
+    {
+      id: 'out-of-style',
+      kind: 'mend',
+      title: '过季',
+      goal: '让她重新给你挑一件衣服',
+      hook: '她的朋友圈，屏蔽了你。',
+      opening: [
+        n('店员说林老师今天不在。但你看见了她的奶茶，放在收银台上。'),
+      ],
+      objective: { minGain: 1, keywords: ['对不起', '抱歉', '是我不好', '我错了', '我请你吃火锅', '你挑的最好看'] },
+      maxTurns: 6,
+      completeBeats: [
+        n('她从仓库里探出头，翻了个白眼，手里却拿着一件你的尺码的衬衫。'),
+      ],
+      coldBeats: [
+        n('那杯奶茶慢慢凉了。她始终没有从仓库里出来。'),
+      ],
+    },
+  ],
 };

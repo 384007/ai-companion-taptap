@@ -69,4 +69,122 @@ export default {
       ],
     },
   ],
+  /** Written episodes: e1 -> e2 -> e3 main line; a stalled episode ends cold into the mend episode. */
+  episodes: [
+    {
+      id: 'rooftop-ten-minutes',
+      title: '维港夜色',
+      goal: '让她在喧闹的派对里，愿意和你多聊十分钟',
+      hook: '她的手机一直在震，屏幕上反复跳出同一个名字。',
+      opening: [
+        n('天台上的风把派对的音乐吹得很远。她看了一眼震个不停的手机，把它扣在了栏杆上。'),
+      ],
+      objective: { minGain: 4 },
+      maxTurns: 8,
+      next: 'two-am-crisis',
+      coldNext: 'polite-distance',
+      completeBeats: [
+        n('她终于把手机调成了静音，冲你举了举杯。'),
+        h('十分钟到了。……但我还不想下去。'),
+      ],
+      coldBeats: [
+        n('她的手机又一次亮起。这次她接了，朝你抱歉地点点头，转身走进了人群。'),
+      ],
+    },
+    {
+      id: 'two-am-crisis',
+      title: '凌晨两点的危机稿',
+      goal: '陪她熬过一次突发舆情，并让她记得吃饭',
+      hook: '她改稿时无意间说出一句：“三年前也是这样的夜。”',
+      opening: [
+        n('凌晨一点五十分，你收到她的消息：“睡了吗。”'),
+        n('她说过的话，你还记得。你带上了一份宵夜。', { ifFlag: '答应过每天提醒她吃饭' }),
+        n('写字楼只剩二十三层亮着灯。'),
+      ],
+      objective: { minGain: 5, keywords: ['吃饭', '休息', '辛苦了', '累不累', '我陪你'] },
+      maxTurns: 10,
+      next: 'half-mountain-wind',
+      coldNext: 'polite-distance',
+      bonusFlags: ['陪她改完了凌晨的危机稿'],
+      choicePoint: {
+        atTurn: 2,
+        prompt: '她盯着屏幕上的声明稿，眼睛发红。你想——',
+        options: [
+          {
+            id: 'stay',
+            label: '我不走。你改，我念给你听。',
+            beats: [
+              h('……好。念慢一点。'),
+            ],
+            flag: '陪她改完了凌晨的危机稿',
+            affection: 2,
+          },
+          {
+            id: 'food',
+            label: '先吃两口东西，五分钟就好。',
+            beats: [
+              h('五分钟。……你计时。'),
+            ],
+            affection: 2,
+            memory: '你在危机之夜逼她吃了宵夜',
+          },
+          {
+            id: 'leave',
+            label: '你忙吧，我先回去了。',
+            beats: [
+              h('嗯。路上小心。'),
+            ],
+            affection: -2,
+          },
+        ],
+      },
+      completeBeats: [
+        n('天快亮时，声明终于发了出去。她靠在椅背上，第一次在你面前睡着了。'),
+      ],
+      coldBeats: [
+        n('稿子发出去的时候，她已经没有力气说话。她只是对你点了点头，送你到电梯口。'),
+      ],
+    },
+    {
+      id: 'half-mountain-wind',
+      title: '半山的海风',
+      goal: '在海边散步时，让她第一次聊起自己的家',
+      hook: '她提到母亲寄来的一封信，至今没有拆开。',
+      opening: [
+        n('周末的傍晚，她发来一个定位：半山脚下的海堤。'),
+        h('上次那件外套，我洗好了。……还你。', { ifFlag: '雨夜把外套让给了她' }),
+        h('那天晚上，谢谢你没走。', { ifFlag: '陪她改完了凌晨的危机稿' }),
+      ],
+      objective: { minGain: 6, keywords: ['家', '妈妈', '母亲', '小时候', '信'] },
+      maxTurns: 10,
+      coldNext: 'polite-distance',
+      bonusFlags: ['雨夜把外套让给了她', '陪她改完了凌晨的危机稿'],
+      completeBeats: [
+        n('她从包里拿出那封没拆的信，在海风里犹豫了很久，终于撕开了封口。'),
+        h('……你在旁边，我就敢了。'),
+      ],
+      coldBeats: [
+        n('她把话题绕回了工作。海风很大，那封信一直躺在她的包里。'),
+      ],
+    },
+    {
+      id: 'polite-distance',
+      kind: 'mend',
+      title: '礼貌的距离',
+      goal: '让她重新愿意对你说真话',
+      hook: '她回复你的消息，变成了“好的”和“收到”。',
+      opening: [
+        n('她的消息变得很客气，客气得像一封公关稿。'),
+        n('你知道，问题出在你身上。'),
+      ],
+      objective: { minGain: 1, keywords: ['对不起', '抱歉', '是我不好', '我错了', '我在意你', '我不是那个意思'] },
+      maxTurns: 6,
+      completeBeats: [
+        n('她沉默了很久，最后发来一句：“……那你明天，来接我下班。”'),
+      ],
+      coldBeats: [
+        n('她还是那样得体、周到，像对待每一位合作方。你们的故事，换了一个更远的距离继续。'),
+      ],
+    },
+  ],
 };

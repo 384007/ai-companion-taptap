@@ -1,4 +1,4 @@
-import { n, h } from '../beats.js';
+import { n, h, o } from '../beats.js';
 
 export default {
   id: 'gao-zijin',
@@ -105,5 +105,288 @@ export default {
     annoyed: ['少来，找借口可不是好习惯。', '我最不想听的就是这种话。'],
     thoughtful: ['嗯……这个问题比打进一杆老鹰球还难。', '让我想想，像研究果岭坡度那样想。'],
     neutral: ['来，继续说，我听着呢。', '好嘞，你说怎么打就怎么打。'],
+  },
+
+  // ---- gameplay (supplement 2) ----
+  /** Heart-event choices, keyed by heartEvents[].id: the scripted scene ends on a real choice in story mode. */
+  heartChoices: {
+    h1: {
+      prompt: '她把画着奖杯的冰美式塞进你手里。',
+      options: [
+        {
+          id: 'again',
+          label: '再来十杆，这次赌晚饭。',
+          beats: [
+            h('好啊！输了可别哭！'),
+          ],
+          flag: '和她立下了晚饭赌约',
+          affection: 3,
+        },
+        {
+          id: 'thanks',
+          label: '是你教得好。',
+          beats: [
+            h('……少来这套。不过，我爱听。'),
+          ],
+          affection: 2,
+        },
+        {
+          id: 'luck',
+          label: '运气好而已。',
+          beats: [
+            h('运气？你这是在质疑我的教学？'),
+          ],
+          affection: -1,
+        },
+      ],
+    },
+    h2: {
+      prompt: '她飞快地移开视线，耳朵有点红。',
+      options: [
+        {
+          id: 'sit',
+          label: '（在她旁边坐下，一起看日落）',
+          beats: [
+            h('……就一会儿。看完还要练推杆。'),
+          ],
+          flag: '和她在果岭上看过日落',
+          affection: 3,
+        },
+        {
+          id: 'what',
+          label: '“多了一点别的”，是什么？',
+          beats: [
+            h('你、你自己猜！'),
+          ],
+          affection: 2,
+        },
+        {
+          id: 'score',
+          label: '那记分卡呢？今天打了几杆？',
+          beats: [
+            h('……你真会破坏气氛。'),
+          ],
+          affection: -1,
+        },
+      ],
+    },
+    h3: {
+      prompt: '她握着球杆，等你的回答。',
+      options: [
+        {
+          id: 'watch',
+          label: '我在这儿。打吧，打完我请你吃夜宵。',
+          beats: [
+            h('……说好了。别走。'),
+          ],
+          flag: '看她打完了不敢挥的那一杆',
+          affection: 4,
+        },
+        {
+          id: 'pity',
+          label: '不想打就别勉强了，太可怜了。',
+          beats: [
+            h('我不需要可怜。你走吧。'),
+          ],
+          affection: -4,
+          cold: true,
+        },
+        {
+          id: 'count',
+          label: '我数到三，一起喊“加油”。',
+          beats: [
+            h('你真的好幼稚……一、二、三。'),
+          ],
+          flag: '看她打完了不敢挥的那一杆',
+          affection: 3,
+        },
+      ],
+    },
+    h4: {
+      prompt: '“指定球童”那一栏还空着。',
+      options: [
+        {
+          id: 'sign',
+          label: '（拿过笔，写下自己的名字）',
+          beats: [
+            h('签了就不许反悔。冠军也有你一半。'),
+          ],
+          flag: '成了她的指定球童',
+          affection: 4,
+        },
+        {
+          id: 'ask',
+          label: '我连球杆都背不动，你确定？',
+          beats: [
+            h('我确定。我要的不是力气，是你在。'),
+          ],
+          flag: '成了她的指定球童',
+          affection: 3,
+        },
+        {
+          id: 'later',
+          label: '让我考虑一下。',
+          beats: [
+            h('……好。我等你。但别太久。'),
+          ],
+          affection: 0,
+        },
+      ],
+    },
+  },
+  /** One mood is rolled per session; it changes tone and gates some surprises. */
+  moods: [
+    {
+      id: 'fired-up',
+      name: '斗志满满',
+      weight: 2,
+      prompt: '她今天状态很好，话多、爱挑战你，什么都想比一比；你认输太快会让她失望。',
+      greeting: '她把球杆扛在肩上，冲你扬了扬下巴：“今天谁先叫累谁请客！”',
+    },
+    {
+      id: 'sore',
+      name: '肩膀发酸',
+      weight: 1,
+      prompt: '她的右肩今天有点酸，嘴上说没事，动作却小心；被关心会嘴硬，但其实很受用。',
+      greeting: '她活动了一下右肩，看见你立刻放下手，装作若无其事。',
+    },
+    {
+      id: 'kids-class',
+      name: '刚带完小朋友班',
+      weight: 1,
+      prompt: '她刚带完一节儿童课，心情很软，说话带着哄小孩的语气，笑点很低。',
+      greeting: '她的帽子上贴着一张小朋友送的贴纸，自己还没发现。',
+    },
+  ],
+  surprises: [
+    {
+      id: 'rain-delay',
+      title: '雨停之前',
+      beats: [
+        n('一场突如其来的阵雨，你们挤在球车的顶棚下面，雨声很响。'),
+        h('……这下谁也走不了了。你要不要，跟我说点什么？'),
+      ],
+      choice: {
+        prompt: '雨还要下一会儿。',
+        options: [
+          {
+            id: 'story',
+            label: '讲讲你第一次赢比赛的事吧。',
+            beats: [
+              h('那天我十四岁，哭得比输了还惨。'),
+            ],
+            affection: 2,
+            flag: '听她讲过第一次夺冠',
+          },
+          {
+            id: 'quiet',
+            label: '（就这么一起听雨）',
+            beats: [
+              h('……偶尔这样，也挺好的。'),
+            ],
+            affection: 1,
+          },
+        ],
+      },
+    },
+    {
+      id: 'trophy',
+      title: '旧奖杯',
+      minStage: 'familiar',
+      beats: [
+        n('她的储物柜门没关好，里面放着一座蒙了灰的奖杯。'),
+        h('别看了！……那是我最后一场比赛的。'),
+      ],
+    },
+  ],
+  /** Jealousy / misunderstanding scenes, triggered by what the player says. */
+  tensions: [
+    {
+      id: 'jealous-student',
+      kind: 'jealousy',
+      minStage: 'familiar',
+      keywords: ['别的教练', '别的女生', '女朋友', '前任', '约会', '相亲'],
+      beats: [
+        n('她“啪”的一声把球放上球座，比平时用力得多。'),
+        h('哦。那你去找她教啊。'),
+      ],
+      choice: {
+        prompt: '她背对着你挥了一杆，球飞得很远。',
+        options: [
+          {
+            id: 'only',
+            label: '我只想跟你学。别人教的我都打不进。',
+            beats: [
+              h('……哼。算你识相。'),
+            ],
+            affection: 2,
+            flag: '向她澄清过“别人”的事',
+          },
+          {
+            id: 'laugh',
+            label: '你生气挥杆好帅。',
+            beats: [
+              h('我没生气！……再说我就真生气了。'),
+            ],
+            affection: 1,
+          },
+          {
+            id: 'compare',
+            label: '她确实教得挺好的。',
+            beats: [
+              h('那你今天别练了。'),
+            ],
+            affection: -3,
+            cold: true,
+          },
+        ],
+      },
+    },
+    {
+      id: 'give-up',
+      kind: 'misunderstanding',
+      minStage: 'stranger',
+      keywords: ['放弃', '算了', '不练了', '我不行'],
+      beats: [
+        n('她的笑容一下子收了起来。'),
+        h('你再说一遍？'),
+      ],
+      choice: {
+        prompt: '她盯着你，等你改口。',
+        options: [
+          {
+            id: 'retract',
+            label: '我收回。再来一杆。',
+            beats: [
+              h('这才对。来，我陪你。'),
+            ],
+            affection: 2,
+            warm: true,
+          },
+          {
+            id: 'insist',
+            label: '我是真的不想练了。',
+            beats: [
+              h('……那你走吧。我还有课。'),
+            ],
+            affection: -3,
+            cold: true,
+          },
+        ],
+      },
+    },
+  ],
+  coldLines: ['随便你。', '嗯。', '下一杆。', '我没空跟你聊。'],
+  coldStart: {
+    beats: [
+      n('她低头整理球杆，没有再看你一眼。'),
+    ],
+  },
+  coldRecovery: {
+    keywords: ['我错了', '再来一局'],
+    beats: [
+      n('她终于忍不住笑了一下，把一颗球抛给你。'),
+      h('……再来一局。输了不许跑。'),
+    ],
   },
 };

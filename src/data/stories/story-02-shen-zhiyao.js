@@ -69,4 +69,120 @@ export default {
       ],
     },
   ],
+  /** Written episodes: e1 -> e2 -> e3 main line; a stalled episode ends cold into the mend episode. */
+  episodes: [
+    {
+      id: 'quiet-afternoon',
+      title: '安静的午后',
+      goal: '让她愿意为你推荐一本她私藏的书',
+      hook: '借书卡上被划掉的名字，她看了很久。',
+      opening: [
+        n('藏书室里只有翻书声和老座钟的滴答声。她坐在窗边，假装没有在看你。'),
+      ],
+      objective: { minGain: 4, keywords: ['书', '读', '推荐', '喜欢'] },
+      maxTurns: 8,
+      next: 'rainy-reading',
+      coldNext: 'closed-sign',
+      completeBeats: [
+        n('她从最高一层抽出一本没有书名的旧书，放在你面前。'),
+        h('这本，不外借。……但你可以在这里读。'),
+      ],
+      coldBeats: [
+        n('闭馆时间到了。她礼貌地提醒你，把借书卡放回了抽屉。'),
+      ],
+    },
+    {
+      id: 'rainy-reading',
+      title: '雨天读书会',
+      goal: '在雨天的读书会上，读一段打动她的句子',
+      hook: '读书会结束后，她留下了一张没署名的书签。',
+      opening: [
+        n('外面在下雨。藏书室破例开了一场只有两个人的读书会。'),
+        n('你注意到，书桌上那本书里，夹着你画过线的那一页。', { ifFlag: '和她在同一句话下画过线' }),
+      ],
+      objective: { minGain: 5, keywords: ['诗', '句子', '雨', '故事', '读给你'] },
+      maxTurns: 10,
+      next: 'night-notes',
+      coldNext: 'closed-sign',
+      bonusFlags: ['在雨天给她读过一首诗'],
+      choicePoint: {
+        atTurn: 2,
+        prompt: '轮到你读了。你翻开——',
+        options: [
+          {
+            id: 'poem',
+            label: '（读一首关于雨的诗）',
+            beats: [
+              h('……你挑的这首，我很喜欢。'),
+            ],
+            flag: '在雨天给她读过一首诗',
+            affection: 2,
+          },
+          {
+            id: 'own',
+            label: '（读一段自己写的文字）',
+            beats: [
+              h('是你写的？……再读一遍。'),
+            ],
+            flag: '在雨天给她读过一首诗',
+            affection: 3,
+          },
+          {
+            id: 'skip',
+            label: '我不太会读，你来吧。',
+            beats: [
+              h('……好吧。'),
+            ],
+            affection: -1,
+          },
+        ],
+      },
+      completeBeats: [
+        n('雨停的时候，她把那张没署名的书签夹进了你的书里。'),
+      ],
+      coldBeats: [
+        n('读书会散了。她在门口撑开那把旧伞，一个人走进了雨里。'),
+      ],
+    },
+    {
+      id: 'night-notes',
+      title: '夜读札记',
+      goal: '读完她的新专栏，告诉她你的真实感受',
+      hook: '专栏最后一句写着：“致那个下午推门的人。”',
+      opening: [
+        n('新一期杂志上市了。“夜读札记”这一期，没有书评。'),
+        h('……读过了？那天你读的诗，我抄进去了。', { ifFlag: '在雨天给她读过一首诗' }),
+      ],
+      objective: { minGain: 6, keywords: ['专栏', '札记', '写', '感受', '写给我'] },
+      maxTurns: 10,
+      coldNext: 'closed-sign',
+      bonusFlags: ['和她共撑过那把旧伞', '在雨天给她读过一首诗'],
+      completeBeats: [
+        n('她把杂志合上，按在胸口。'),
+        h('原来写给看得见的人，是这种感觉。'),
+      ],
+      coldBeats: [
+        n('她没有再提那期专栏。下一期，又回到了书评。'),
+      ],
+    },
+    {
+      id: 'closed-sign',
+      kind: 'mend',
+      title: '闭馆的牌子',
+      goal: '让她把“闭馆”的牌子翻回“开放”',
+      hook: '你预约的那个周六，藏书室门口挂着“闭馆”。',
+      opening: [
+        n('门口的木牌翻到了“闭馆”那一面。可二楼的窗户里，灯还亮着。'),
+      ],
+      objective: { minGain: 1, keywords: ['对不起', '抱歉', '是我不好', '我错了', '我不该', '我想见你'] },
+      maxTurns: 6,
+      completeBeats: [
+        n('门开了。她站在门后，手里拿着那张借书卡。'),
+        h('……进来吧。下不为例。'),
+      ],
+      coldBeats: [
+        n('木牌一直没有翻回来。你在门口放下一本书，就离开了。'),
+      ],
+    },
+  ],
 };

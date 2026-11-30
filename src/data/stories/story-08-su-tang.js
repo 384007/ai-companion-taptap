@@ -69,4 +69,119 @@ export default {
       ],
     },
   ],
+  /** Written episodes: e1 -> e2 -> e3 main line; a stalled episode ends cold into the mend episode. */
+  episodes: [
+    {
+      id: 'fresh-start',
+      title: '重新开始',
+      goal: '在这间小店里放松下来，和她聊聊你的一天',
+      hook: '收银台后的墙上，贴着一张泛黄的手绘明信片。',
+      opening: [
+        n('咖啡的香气慢慢散开。她在柜台后修剪着花枝，时不时抬头看你一眼。'),
+      ],
+      objective: { minGain: 4, keywords: ['谢谢', '好喝', '治愈', '慢慢'] },
+      maxTurns: 8,
+      next: 'sunflower-park',
+      coldNext: 'wilted-flowers',
+      completeBeats: [
+        n('你说完今天的事，才发现自己已经很久没有这样说过话了。她把一块小蛋糕推到你面前。'),
+        h('今天辛苦啦。这个，奖励你的。'),
+      ],
+      coldBeats: [
+        n('你喝完咖啡，起身离开。她在身后说：“下次再来呀。”声音很轻。'),
+      ],
+    },
+    {
+      id: 'sunflower-park',
+      title: '向日葵公园',
+      goal: '陪她去公园卖花，帮她卖出最后一束',
+      hook: '有个小女孩说，她的花店像童话。',
+      opening: [
+        n('周末的公园，她推着一辆装满花的小车。'),
+        h('你今天也带着那个杯子呀！……专属杯不能拿出来啦！', { ifFlag: '收下了她画的专属杯' }),
+      ],
+      objective: { minGain: 5, keywords: ['花', '可爱', '向日葵', '帮你', '一起'] },
+      maxTurns: 10,
+      next: 'rainy-candle',
+      coldNext: 'wilted-flowers',
+      bonusFlags: ['把最后一束向日葵送给了小女孩'],
+      choicePoint: {
+        atTurn: 2,
+        prompt: '最后一束向日葵，有个小女孩想要，可是钱不够。',
+        options: [
+          {
+            id: 'gift',
+            label: '（替小女孩付钱，把花送给她）',
+            beats: [
+              h('……你真好。我就知道你会这样做。'),
+            ],
+            flag: '把最后一束向日葵送给了小女孩',
+            affection: 3,
+          },
+          {
+            id: 'discount',
+            label: '你定价吧，我听你的。',
+            beats: [
+              h('那就……免费！今天开心！'),
+            ],
+            flag: '把最后一束向日葵送给了小女孩',
+            affection: 2,
+          },
+          {
+            id: 'rule',
+            label: '生意就是生意。',
+            beats: [
+              h('……嗯，你说得也对。'),
+            ],
+            affection: -2,
+          },
+        ],
+      },
+      completeBeats: [
+        n('小车空了。她坐在长椅上，把头靠在你肩膀上，很快就睡着了。'),
+      ],
+      coldBeats: [
+        n('太阳下山了，车里还剩几束花。她笑着说没关系，可推车的背影有点累。'),
+      ],
+    },
+    {
+      id: 'rainy-candle',
+      title: '烛光',
+      goal: '雨夜打烊后，听她讲完那段低谷',
+      hook: '明信片的背面，有一个模糊的邮戳。',
+      opening: [
+        n('雨夜，“糖与花”打烊了，可门没有锁。'),
+        h('你上次把花送给那个小女孩的时候……我就想，可以告诉你了。', { ifFlag: '把最后一束向日葵送给了小女孩' }),
+      ],
+      objective: { minGain: 6, keywords: ['我在', '陪你', '好好的', '慢慢说', '不急'] },
+      maxTurns: 10,
+      coldNext: 'wilted-flowers',
+      bonusFlags: ['在烛光里听她讲过那段低谷', '把最后一束向日葵送给了小女孩'],
+      completeBeats: [
+        n('蜡烛快燃尽了。她讲完了，长长地吐了一口气。'),
+        h('今天也要好好的呀。……这次，是你陪我说的。'),
+      ],
+      coldBeats: [
+        n('她说着说着，就不说了。“下次吧。”她吹灭了蜡烛。'),
+      ],
+    },
+    {
+      id: 'wilted-flowers',
+      kind: 'mend',
+      title: '蔫了的花',
+      goal: '让她店里的花重新开起来',
+      hook: '店门口的花，连着三天没有换。',
+      opening: [
+        n('“糖与花”的门口，昨天的花还摆在那里，已经有点蔫了。'),
+      ],
+      objective: { minGain: 1, keywords: ['对不起', '抱歉', '是我不好', '我错了', '我不该催你', '慢慢来', '我想你了'] },
+      maxTurns: 6,
+      completeBeats: [
+        n('第二天，门口换上了一大束新鲜的洋桔梗。她冲你眨了眨眼。'),
+      ],
+      coldBeats: [
+        n('门口的花换了，可那张写着你名字的专属杯，被收进了柜子里。'),
+      ],
+    },
+  ],
 };

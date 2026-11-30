@@ -106,4 +106,298 @@ export default {
     thoughtful: ['这个问题，我得认真想一想再回答你。', '你问得很好。我以前从来没被这样问过。'],
     neutral: ['慢慢来，不急。我们有的是时间。', '我在听，你继续说。'],
   },
+
+  // ---- gameplay (supplement 2) ----
+  /** Heart-event choices, keyed by heartEvents[].id: the scripted scene ends on a real choice in story mode. */
+  heartChoices: {
+    h1: {
+      prompt: '她把便签贴在显示器边上，转头看你。你想说——',
+      options: [
+        {
+          id: 'promise',
+          label: '以后我每天都提醒你。',
+          beats: [
+            h('每天？……那我可要当真了。'),
+          ],
+          flag: '答应过每天提醒她吃饭',
+          affection: 3,
+        },
+        {
+          id: 'tease',
+          label: '公关总监也会忘记吃饭？',
+          beats: [
+            h('……被你发现了。替我保密。'),
+          ],
+          affection: 1,
+        },
+        {
+          id: 'shrug',
+          label: '顺手写的，别放在心上。',
+          beats: [
+            h('嗯，顺手的。我知道了。'),
+          ],
+          affection: -1,
+        },
+      ],
+    },
+    h2: {
+      prompt: '雨越下越大，她靠得更近了一点。',
+      options: [
+        {
+          id: 'umbrella',
+          label: '（把外套往她那边再偏一点）',
+          beats: [
+            h('你的肩膀都湿了……笨。'),
+          ],
+          flag: '雨夜把外套让给了她',
+          affection: 3,
+        },
+        {
+          id: 'home',
+          label: '我送你回去。今天不当顾总监。',
+          beats: [
+            h('好。只是……别走得太快。'),
+          ],
+          affection: 2,
+        },
+        {
+          id: 'forecast',
+          label: '早知道该看天气预报的。',
+          beats: [
+            h('一百种预案，也没算到你。'),
+          ],
+          affection: 1,
+        },
+      ],
+    },
+    h3: {
+      prompt: '她说完三年前的事，海风很大，她没有看你。',
+      options: [
+        {
+          id: 'carry',
+          label: '你不用再一个人扛着了。',
+          beats: [
+            h('……原来说出来，是这种感觉。'),
+          ],
+          flag: '知道她三年前替人背锅的真相',
+          affection: 4,
+          memory: '她把三年前的真相只告诉了你',
+        },
+        {
+          id: 'silent',
+          label: '（什么也不说，陪她看海）',
+          beats: [
+            h('谢谢你，没有急着安慰我。'),
+          ],
+          flag: '知道她三年前替人背锅的真相',
+          affection: 3,
+        },
+        {
+          id: 'expose',
+          label: '要不要我帮你把真相说出去？',
+          beats: [
+            h('不要。那不是你该替我做的决定。'),
+          ],
+          affection: -3,
+          cold: true,
+        },
+      ],
+    },
+    h4: {
+      prompt: '便签上只有一行字：“以后，换我照顾你。”',
+      options: [
+        {
+          id: 'accept',
+          label: '那我们说好了，互相照顾。',
+          beats: [
+            h('嗯。这一次，不用写进任何预案里。'),
+          ],
+          flag: '和她约定互相照顾',
+          affection: 4,
+        },
+        {
+          id: 'hand',
+          label: '（握住她的手，把便签收进口袋）',
+          beats: [
+            h('你的手好暖。……别放开。'),
+          ],
+          flag: '和她约定互相照顾',
+          affection: 3,
+        },
+        {
+          id: 'joke',
+          label: '这算是新品发布吗？',
+          beats: [
+            h('……算。全球限量一份，只发给你。'),
+          ],
+          affection: 2,
+        },
+      ],
+    },
+  },
+  /** One mood is rolled per session; it changes tone and gates some surprises. */
+  moods: [
+    {
+      id: 'busy',
+      name: '连轴转',
+      weight: 2,
+      prompt: '她今天连开了五个会，手机一直在震。回复简短但不冷淡，偶尔走神看手机，会为此向你道歉。',
+      greeting: '她一边回着邮件一边冲你点头，屏幕的光映在她眼睛里。',
+    },
+    {
+      id: 'soft',
+      name: '难得放松',
+      weight: 1,
+      prompt: '今天活动顺利结束，她难得放松：话比平时多，会主动开玩笑，也更愿意聊自己。',
+      greeting: '她把高跟鞋拎在手里，赤脚站在地毯上，看起来心情很好。',
+    },
+    {
+      id: 'tired',
+      name: '疲惫',
+      weight: 1,
+      prompt: '她昨晚熬夜改稿，有点累：语速更慢，容易被一句关心打动，但不想谈工作。',
+      greeting: '她揉了揉眉心，看见你时还是扬起了一个笑。',
+    },
+  ],
+  surprises: [
+    {
+      id: 'leftover-cake',
+      title: '庆功宴的蛋糕',
+      beats: [
+        n('她从身后拿出一个小纸盒，里面是庆功宴上剩下的一块蛋糕，上面的草莓被小心地留着。'),
+        h('全场最好吃的一块，我藏起来了。……别告诉我的团队。'),
+      ],
+      choice: {
+        prompt: '她把叉子递给你。',
+        options: [
+          {
+            id: 'share',
+            label: '一人一半。',
+            beats: [
+              h('……好。你先。'),
+            ],
+            affection: 2,
+            flag: '分吃过她藏起来的蛋糕',
+          },
+          {
+            id: 'all',
+            label: '都给你，你更需要糖分。',
+            beats: [
+              h('你这样，我会被惯坏的。'),
+            ],
+            affection: 1,
+          },
+        ],
+      },
+    },
+    {
+      id: 'old-movie',
+      title: '深夜的老电影',
+      minStage: 'familiar',
+      beats: [
+        n('深夜十一点，你收到她的消息：一张老电影的票根照片。'),
+        h('这家影院下个月就要关了。最后一场，你要不要来？'),
+      ],
+    },
+  ],
+  /** Jealousy / misunderstanding scenes, triggered by what the player says. */
+  tensions: [
+    {
+      id: 'jealous-gala',
+      kind: 'jealousy',
+      minStage: 'familiar',
+      keywords: ['别的女生', '女朋友', '前任', '相亲', '约会', '她更好', '暧昧对象'],
+      beats: [
+        n('她握着酒杯的手顿了一下，笑容还在，却像是挂上去的。'),
+        h('是吗。听起来是很好的人。'),
+      ],
+      choice: {
+        prompt: '她没有再追问，只是看着窗外。',
+        options: [
+          {
+            id: 'honest',
+            label: '我只是随口一提。我在意的是你。',
+            beats: [
+              h('……我又没问。不过，我记下了。'),
+            ],
+            affection: 2,
+            flag: '向她澄清过“别人”的事',
+          },
+          {
+            id: 'tease',
+            label: '你在吃醋？',
+            beats: [
+              h('公关总监不会吃醋。……只会记仇。'),
+            ],
+            affection: 0,
+          },
+          {
+            id: 'more',
+            label: '对啊，她真的很优秀。',
+            beats: [
+              h('那挺好的。我还有个电话要回。'),
+            ],
+            affection: -3,
+            cold: true,
+          },
+        ],
+      },
+    },
+    {
+      id: 'brush-off',
+      kind: 'misunderstanding',
+      minStage: 'heartbeat',
+      keywords: ['改天', '下次吧', '没空', '再说吧', '忙着呢'],
+      beats: [
+        n('她低头看了一眼手机，又慢慢放下。'),
+        h('没关系。我习惯了，大家都很忙。'),
+      ],
+      choice: {
+        prompt: '她把准备好的两张票收回了包里。',
+        options: [
+          {
+            id: 'explain',
+            label: '不是敷衍，我是真的走不开。周六补给你，好吗？',
+            beats: [
+              h('……周六。这次我会记在日程里。'),
+            ],
+            affection: 1,
+            flag: '欠她一场周六的约会',
+          },
+          {
+            id: 'cancel',
+            label: '我推掉别的事，现在就去。',
+            beats: [
+              h('你不用这样……但是，谢谢。'),
+            ],
+            affection: 3,
+            warm: true,
+          },
+          {
+            id: 'ignore',
+            label: '嗯，改天吧。',
+            beats: [
+              h('好。'),
+            ],
+            affection: -2,
+            cold: true,
+          },
+        ],
+      },
+    },
+  ],
+  coldLines: ['嗯。', '我知道了。', '还有别的事吗？', '你说得对。'],
+  coldStart: {
+    beats: [
+      n('她的笑容停在礼貌的弧度上，没有再往下延伸。'),
+      h('……我先去忙了。'),
+    ],
+  },
+  coldRecovery: {
+    keywords: ['我说错话了', '我不是那个意思'],
+    beats: [
+      n('她沉默了一会儿，终于把视线转回你身上。'),
+      h('好吧。这次……原谅你。'),
+    ],
+  },
 };

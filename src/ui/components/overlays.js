@@ -92,14 +92,29 @@ export async function celebrate({ stageName, eventTitle }) {
   root.remove();
 }
 
-/** Episode transition: "第N话 完" + summary, then the next episode's title and goal. */
-export async function episodeCard({ closed, opened }) {
+/**
+ * Episode transition: "第N话 完" + summary (+ the results screen for written episodes: rating
+ * S/A/B, affection gained, flags she remembers; or the cold ending), then the next episode.
+ */
+export async function episodeCard({ closed, opened, result }) {
+  const res = result
+    ? result.outcome === 'complete'
+      ? el(
+          'div',
+          { class: `ep-result r-${String(result.rating).toLowerCase()}` },
+          el('div', { class: 'grade', text: result.rating }),
+          el('div', { class: 'k', text: '目标达成 · 评级' }),
+          el('div', { class: 'stats' }, `本集好感 ${result.gained >= 0 ? '+' : ''}${result.gained}`, result.bonusFlags?.length ? ` · 她记得：${result.bonusFlags.join('、')}` : ''),
+        )
+      : el('div', { class: 'ep-result cold' }, el('div', { class: 'grade', text: '冷' }), el('div', { class: 'k', text: '本集冷场收尾' }), el('div', { class: 'stats', text: `本集好感 ${result.gained >= 0 ? '+' : ''}${result.gained} · 故事转向了另一条线` }))
+    : null;
   const root = el(
     'div',
     { class: 'ep-card' },
     el('div', { class: 'eyebrow', text: `EPISODE ${closed.index}` }),
     el('div', { class: 'title-m serif', style: { marginTop: '10px' }, text: `「${closed.title}」` }),
     el('div', { class: 'end', style: { marginTop: '10px' }, text: '— 完 —' }),
+    res,
     el('div', { class: 'sum', text: closed.summary }),
     el('div', { class: 'line' }),
     el('div', { class: 'eyebrow', text: `NEXT · 第${opened.index}话` }),

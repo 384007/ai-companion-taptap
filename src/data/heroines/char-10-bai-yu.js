@@ -105,4 +105,289 @@ export default {
     thoughtful: ['嗯……让我换个角度看看这个问题。', '这个问题，像对焦一样，需要一点时间。'],
     neutral: ['你说，我听着。别眨眼。', '继续继续，我喜欢听你讲。'],
   },
+
+  // ---- gameplay (supplement 2) ----
+  /** Heart-event choices, keyed by heartEvents[].id: the scripted scene ends on a real choice in story mode. */
+  heartChoices: {
+    h1: {
+      prompt: '“以后，你就是我的专属摄影师了。不许拍别人。”',
+      options: [
+        {
+          id: 'only',
+          label: '好，我只拍你。',
+          beats: [
+            h('说好了！我会查你的相册的！'),
+          ],
+          flag: '成了她的专属摄影师',
+          affection: 3,
+        },
+        {
+          id: 'again',
+          label: '刚才那张不算，你再笑一次。',
+          beats: [
+            h('笑不出来了……你一直盯着我看！'),
+          ],
+          affection: 2,
+        },
+        {
+          id: 'pretty',
+          label: '你真上镜，不愧是模特。',
+          beats: [
+            h('……嗯，谢谢。大家都这么说。'),
+          ],
+          affection: -2,
+        },
+      ],
+    },
+    h2: {
+      prompt: '“你说的是‘你跑起来的样子很有力量’。……我记了很久。”',
+      options: [
+        {
+          id: 'true',
+          label: '那是真心话。你最好看的时候，是在用力的时候。',
+          beats: [
+            h('……你再说，我要哭了。'),
+          ],
+          flag: '对她说过“你跑起来很有力量”',
+          affection: 3,
+        },
+        {
+          id: 'soda',
+          label: '（把汽水贴回她脸上）报仇！',
+          beats: [
+            h('啊！冰！你等着！'),
+          ],
+          flag: '和她在黄昏抢过冰汽水',
+          affection: 2,
+        },
+        {
+          id: 'forgot',
+          label: '我说过吗？不记得了。',
+          beats: [
+            h('……没事。我记得就够了。'),
+          ],
+          affection: -2,
+        },
+      ],
+    },
+    h3: {
+      prompt: '她站在起跑线前，回头看你。',
+      options: [
+        {
+          id: 'finish',
+          label: '我在终点等你。跑完它。',
+          beats: [
+            h('……好。你别眨眼。'),
+          ],
+          flag: '在终点等她跑完了那一圈',
+          affection: 4,
+          memory: '她十八岁时因韧带伤离开了田径队',
+        },
+        {
+          id: 'run',
+          label: '我陪你一起跑。',
+          beats: [
+            h('你跑不过我的。……但是，好。'),
+          ],
+          flag: '在终点等她跑完了那一圈',
+          affection: 3,
+        },
+        {
+          id: 'careful',
+          label: '别跑了，万一又受伤怎么办？',
+          beats: [
+            h('……连你也这么说。'),
+          ],
+          affection: -3,
+          cold: true,
+        },
+      ],
+    },
+    h4: {
+      prompt: '“别眨眼。……下一张，我想和你一起拍。”',
+      options: [
+        {
+          id: 'together',
+          label: '（揽住她的肩，对着镜头笑）',
+          beats: [
+            h('咔嚓。……这张，我要放在床头。'),
+          ],
+          flag: '和她拍了第一张合照',
+          affection: 4,
+        },
+        {
+          id: 'kiss',
+          label: '（在快门按下的瞬间看向她）',
+          beats: [
+            h('你……你没看镜头！重拍！……不，就这张。'),
+          ],
+          flag: '和她拍了第一张合照',
+          affection: 4,
+        },
+        {
+          id: 'shy',
+          label: '我不太会拍照……',
+          beats: [
+            h('没关系，我会。你只要看着我就好。'),
+          ],
+          affection: 2,
+        },
+      ],
+    },
+  },
+  /** One mood is rolled per session; it changes tone and gates some surprises. */
+  moods: [
+    {
+      id: 'shoot-day',
+      name: '拍摄日',
+      weight: 2,
+      prompt: '她今天有拍摄，镜头前张扬、镜头后很累；你夸她“漂亮”会让她敷衍，夸她“真实、有力量”会让她认真。',
+      greeting: '她刚卸了一半妆，脸上还有亮片，冲你挥了挥手里的汽水。',
+    },
+    {
+      id: 'bike',
+      name: '骑车去江边',
+      weight: 1,
+      prompt: '她今天没工作，骑车去了江边，心情很松弛，话不多但很真，会拍很多你看不懂的照片。',
+      greeting: '她单脚撑着自行车，胶片相机挂在胸前：“上车，带你去个地方。”',
+    },
+    {
+      id: 'restless',
+      name: '有点烦',
+      weight: 1,
+      prompt: '有人又叫她“网红”了，她今天有点烦躁，说话冲；你认真听她吐槽会让她平静下来。',
+      greeting: '她把手机扣在桌上，用吸管戳着冰块，看起来不太高兴。',
+    },
+  ],
+  surprises: [
+    {
+      id: 'film-roll',
+      title: '一卷胶片',
+      beats: [
+        n('她把一卷刚冲洗好的胶片对着阳光举起来，眯着眼一张一张地看。'),
+        h('这卷里有三张是你。……你自己找。'),
+      ],
+      choice: {
+        prompt: '她把胶片递到你面前。',
+        options: [
+          {
+            id: 'find',
+            label: '（认真地一张一张找）',
+            beats: [
+              h('找到两张了？最后一张……是你睡着的样子。'),
+            ],
+            affection: 2,
+            flag: '在她的胶片里找到过自己',
+          },
+          {
+            id: 'which',
+            label: '直接告诉我嘛。',
+            beats: [
+              h('不行！找东西的过程才好玩！'),
+            ],
+            affection: 1,
+          },
+        ],
+      },
+    },
+    {
+      id: 'spikes',
+      title: '钉鞋',
+      minStage: 'familiar',
+      beats: [
+        n('她的储物柜里，整整齐齐地放着一双崭新的钉鞋，鞋带都没拆。'),
+        h('……十八岁买的。一直没机会穿。'),
+      ],
+    },
+  ],
+  /** Jealousy / misunderstanding scenes, triggered by what the player says. */
+  tensions: [
+    {
+      id: 'jealous-shoot',
+      kind: 'jealousy',
+      minStage: 'familiar',
+      keywords: ['别的女生', '女朋友', '前任', '约会', '相亲', '暧昧对象', '拍别人', '别的模特'],
+      beats: [
+        n('她咔嚓一声合上相机后盖。'),
+        h('……你不是说好只拍我的吗？'),
+      ],
+      choice: {
+        prompt: '她盯着你的手机相册。',
+        options: [
+          {
+            id: 'only',
+            label: '只拍你。不信你检查。',
+            beats: [
+              h('……我真的会检查的！……好吧，信你。'),
+            ],
+            affection: 2,
+            flag: '向她澄清过“别人”的事',
+          },
+          {
+            id: 'work',
+            label: '那是工作需要嘛。',
+            beats: [
+              h('哦。工作。……我也是工作。'),
+            ],
+            affection: -1,
+          },
+          {
+            id: 'pretty',
+            label: '可她真的很漂亮。',
+            beats: [
+              h('……漂亮。是啊，大家都只看这个。'),
+            ],
+            affection: -3,
+            cold: true,
+          },
+        ],
+      },
+    },
+    {
+      id: 'influencer',
+      kind: 'misunderstanding',
+      minStage: 'stranger',
+      keywords: ['网红', '青春饭', '只是漂亮', '花瓶'],
+      beats: [
+        n('她脸上的笑一下子没了。'),
+        h('……你也觉得，我就只是这样？'),
+      ],
+      choice: {
+        prompt: '她把墨镜重新戴上了。',
+        options: [
+          {
+            id: 'sorry',
+            label: '我说错了。你跑起来的样子，比任何一张照片都有力量。',
+            beats: [
+              h('……这才是我想听的。'),
+            ],
+            affection: 2,
+            warm: true,
+          },
+          {
+            id: 'joke',
+            label: '开个玩笑嘛，别那么认真。',
+            beats: [
+              h('我对这件事，一直很认真。'),
+            ],
+            affection: -3,
+            cold: true,
+          },
+        ],
+      },
+    },
+  ],
+  coldLines: ['哦。', '随便。', '我去拍照了。', '嗯，知道了。'],
+  coldStart: {
+    beats: [
+      n('她戴上耳机，把音乐开得很大。'),
+    ],
+  },
+  coldRecovery: {
+    keywords: ['我说错了', '你很有力量'],
+    beats: [
+      n('她摘下一边耳机，看了你一眼，又看了一眼。'),
+      h('……算了。请我喝汽水就原谅你。'),
+    ],
+  },
 };

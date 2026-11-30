@@ -1,4 +1,4 @@
-import { n, h } from '../beats.js';
+import { n, h, o } from '../beats.js';
 
 export default {
   id: 'lin-xiaoman',
@@ -104,5 +104,289 @@ export default {
     annoyed: ['哼，这话我不爱听。', '你再说“都一样”，我就不理你了。'],
     thoughtful: ['嗯……让我用买手的眼光研究一下。', '这个问题有点难，我得喝口奶茶想想。'],
     neutral: ['然后呢然后呢？', '你说你说，我听着呢！'],
+  },
+
+  // ---- gameplay (supplement 2) ----
+  /** Heart-event choices, keyed by heartEvents[].id: the scripted scene ends on a real choice in story mode. */
+  heartChoices: {
+    h1: {
+      prompt: '“作品集！”她理直气壮地举着手机。',
+      options: [
+        {
+          id: 'pose',
+          label: '那再拍一张，这次我摆个姿势。',
+          beats: [
+            h('不许摆！要自然！……好吧，就一张！'),
+          ],
+          flag: '成了她作品集里的一张照片',
+          affection: 3,
+        },
+        {
+          id: 'hundred',
+          label: '为什么扣一分？我要一百分。',
+          beats: [
+            h('一百分要等你穿我的衣服去约会才给！'),
+          ],
+          affection: 2,
+        },
+        {
+          id: 'delete',
+          label: '删掉吧，我不喜欢拍照。',
+          beats: [
+            h('……哦。删了。'),
+          ],
+          affection: -2,
+        },
+      ],
+    },
+    h2: {
+      prompt: '“以后。我说的是以后哦。你记住了。”',
+      options: [
+        {
+          id: 'remember',
+          label: '记住了。以后每个周末都来。',
+          beats: [
+            h('每个？说话算数哦，我要录音！'),
+          ],
+          flag: '答应每周末陪她吃火锅',
+          affection: 3,
+        },
+        {
+          id: 'spicy',
+          label: '那你得先教我怎么吃辣。',
+          beats: [
+            h('包在我身上！三个月保你变成成都人！'),
+          ],
+          affection: 2,
+        },
+        {
+          id: 'diet',
+          label: '太辣了，下次吃清汤吧。',
+          beats: [
+            h('……清汤？你这是在侮辱火锅。'),
+          ],
+          affection: -1,
+        },
+      ],
+    },
+    h3: {
+      prompt: '“还剩最后一行了。你陪我，把它划掉好不好？”',
+      options: [
+        {
+          id: 'together',
+          label: '好。我们一起划掉它。',
+          beats: [
+            h('……嗯。划掉之后，我想请你吃一顿最贵的火锅。'),
+          ],
+          flag: '陪她划掉了债务表最后一行',
+          affection: 4,
+          memory: '她一直在偷偷还父亲欠下的债',
+        },
+        {
+          id: 'proud',
+          label: '你一点都不可怜，你很了不起。',
+          beats: [
+            h('你、你别这样说……我会哭的。'),
+          ],
+          flag: '陪她划掉了债务表最后一行',
+          affection: 3,
+        },
+        {
+          id: 'lend',
+          label: '还差多少？我借给你。',
+          beats: [
+            h('不要！……这是我自己的事。'),
+          ],
+          affection: -3,
+          cold: true,
+        },
+      ],
+    },
+    h4: {
+      prompt: '她给你披上那件绣着缩写的外套。',
+      options: [
+        {
+          id: 'wear',
+          label: '我会一直穿着它。',
+          beats: [
+            h('不许一直穿！要换季的！……但是，要常穿。'),
+          ],
+          flag: '收下了“小满”的第一件衣服',
+          affection: 4,
+        },
+        {
+          id: 'model',
+          label: '那我当你的第一个模特。',
+          beats: [
+            h('你本来就是。从十分钟改造那天开始。'),
+          ],
+          flag: '收下了“小满”的第一件衣服',
+          affection: 3,
+        },
+        {
+          id: 'price',
+          label: '这件多少钱？我买。',
+          beats: [
+            h('说了不卖！你这个人真是……'),
+          ],
+          affection: 1,
+        },
+      ],
+    },
+  },
+  /** One mood is rolled per session; it changes tone and gates some surprises. */
+  moods: [
+    {
+      id: 'hyper',
+      name: '元气满满',
+      weight: 2,
+      prompt: '她今天电量满格：说话快、爱用四川话、什么都想拉你一起去；你跟不上她会假装生气。',
+      greeting: '她冲过来塞给你一杯奶茶：“快喝！喝完陪我逛！”',
+    },
+    {
+      id: 'buyer-trip',
+      name: '出差回来',
+      weight: 1,
+      prompt: '她刚从外地看货回来，有点累但很兴奋，会滔滔不绝地讲见到的面料和设计。',
+      greeting: '她拖着行李箱，眼睛下面有点黑眼圈，看见你还是笑开了。',
+    },
+    {
+      id: 'broke',
+      name: '月底',
+      weight: 1,
+      prompt: '今天是月底，她表面开朗但会下意识避开花钱的话题；你的体贴会让她很感动，炫富会让她不舒服。',
+      greeting: '她在算手机上的账，看见你立刻把屏幕扣了过去。',
+    },
+  ],
+  surprises: [
+    {
+      id: 'sample-sale',
+      title: '样衣特卖',
+      beats: [
+        n('她拉着你钻进仓库深处，一排样衣在灯下闪着光。'),
+        h('嘘——内部特卖！我给你挑一件，不许拒绝！'),
+      ],
+      choice: {
+        prompt: '她举起两件衬衫。',
+        options: [
+          {
+            id: 'trust',
+            label: '你挑哪件我穿哪件。',
+            beats: [
+              h('这才对嘛！信任是时尚的第一步！'),
+            ],
+            affection: 2,
+            flag: '把衣柜交给她打理',
+          },
+          {
+            id: 'choose',
+            label: '我想自己选一次。',
+            beats: [
+              h('哦？那让我看看你的眼光有没有进步。'),
+            ],
+            affection: 1,
+          },
+        ],
+      },
+    },
+    {
+      id: 'rainy-hotpot',
+      title: '雨天的火锅',
+      minStage: 'familiar',
+      beats: [
+        n('外面下着雨，她发来一张照片：一锅红油正在翻滚，对面的椅子空着。'),
+        h('锅都开了，就差你了！'),
+      ],
+    },
+  ],
+  /** Jealousy / misunderstanding scenes, triggered by what the player says. */
+  tensions: [
+    {
+      id: 'jealous-shop',
+      kind: 'jealousy',
+      minStage: 'familiar',
+      keywords: ['别的女生', '女朋友', '前任', '约会', '相亲', '别人帮我挑'],
+      beats: [
+        n('她手里的衣架停在半空。'),
+        h('……别人挑的？挑得好看吗？'),
+      ],
+      choice: {
+        prompt: '她把衣服挂回去，没再看你。',
+        options: [
+          {
+            id: 'yours',
+            label: '没你挑的好看。以后只穿你挑的。',
+            beats: [
+              h('哼。这还差不多！'),
+            ],
+            affection: 2,
+            flag: '向她澄清过“别人”的事',
+          },
+          {
+            id: 'both',
+            label: '都挺好看的吧。',
+            beats: [
+              h('“都挺好”？行，你开心就好。'),
+            ],
+            affection: -1,
+          },
+          {
+            id: 'better',
+            label: '她眼光确实不错。',
+            beats: [
+              h('……那你去找她啊。'),
+            ],
+            affection: -3,
+            cold: true,
+          },
+        ],
+      },
+    },
+    {
+      id: 'waste',
+      kind: 'misunderstanding',
+      minStage: 'stranger',
+      keywords: ['浪费钱', '败家', '没区别', '都一样'],
+      beats: [
+        n('她的笑容僵了一下。'),
+        h('……你觉得我是在乱花钱？'),
+      ],
+      choice: {
+        prompt: '她攥紧了购物袋的带子。',
+        options: [
+          {
+            id: 'sorry',
+            label: '不是。我说错了，你挑的每一件都有道理。',
+            beats: [
+              h('……嗯。我只是不想被看扁。'),
+            ],
+            affection: 1,
+            warm: true,
+          },
+          {
+            id: 'insist',
+            label: '本来就是嘛，衣服能穿就行。',
+            beats: [
+              h('那我们的审美可能不太合得来。'),
+            ],
+            affection: -3,
+            cold: true,
+          },
+        ],
+      },
+    },
+  ],
+  coldLines: ['哦。', '随便你。', '你自己挑吧。', '嗯嗯，知道了。'],
+  coldStart: {
+    beats: [
+      n('她低头刷手机，奶茶吸管被咬得扁扁的。'),
+    ],
+  },
+  coldRecovery: {
+    keywords: ['我请你吃火锅', '我错了'],
+    beats: [
+      n('她“噗”地笑出声，把奶茶塞回你手里。'),
+      h('……看在火锅的份上，原谅你一次！'),
+    ],
   },
 };

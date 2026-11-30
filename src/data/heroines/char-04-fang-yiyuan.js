@@ -106,4 +106,288 @@ export default {
     thoughtful: ['有意思。容我质证一下。', '这个问题的关键事实是什么？说清楚。'],
     neutral: ['继续陈述，我在听。', '说吧，我给你三分钟。'],
   },
+
+  // ---- gameplay (supplement 2) ----
+  /** Heart-event choices, keyed by heartEvents[].id: the scripted scene ends on a real choice in story mode. */
+  heartChoices: {
+    h1: {
+      prompt: '“顺便排了二十分钟队。有异议吗？”',
+      options: [
+        {
+          id: 'noobj',
+          label: '没有异议。谢谢你，方律师。',
+          beats: [
+            h('……不客气。粥要趁热喝。'),
+          ],
+          flag: '收过她“顺便”买的粥',
+          affection: 3,
+        },
+        {
+          id: 'obj',
+          label: '有。你明明是专程去的。',
+          beats: [
+            h('反对无效。……好吧，部分成立。'),
+          ],
+          affection: 2,
+        },
+        {
+          id: 'pay',
+          label: '多少钱？我转给你。',
+          beats: [
+            h('……你真的很会扫兴。'),
+          ],
+          affection: -2,
+        },
+      ],
+    },
+    h2: {
+      prompt: '她耳朵通红地补了一句：“我是说，我的委托人。”',
+      options: [
+        {
+          id: 'client',
+          label: '那我得付多少律师费？',
+          beats: [
+            h('……先欠着。利息很高。'),
+          ],
+          flag: '欠她一笔“律师费”',
+          affection: 3,
+        },
+        {
+          id: 'heard',
+          label: '我听清楚了，你说的是“我的人”。',
+          beats: [
+            h('你听错了。……不许录音。'),
+          ],
+          affection: 2,
+        },
+        {
+          id: 'worry',
+          label: '你刚才太冲动了，万一他动手呢？',
+          beats: [
+            h('我心里有数。……不过，谢谢你担心。'),
+          ],
+          affection: 1,
+        },
+      ],
+    },
+    h3: {
+      prompt: '雨刷来回摆动，她在等你说点什么，又怕你说。',
+      options: [
+        {
+          id: 'know',
+          label: '我知道了。这件事，你不用再一个人记着。',
+          beats: [
+            h('……嗯。谢谢你，没说“不怪你”。'),
+          ],
+          flag: '知道她每月匿名寄钱的原因',
+          affection: 4,
+          memory: '她因为输掉的案子每月匿名寄钱',
+        },
+        {
+          id: 'help',
+          label: '下个月，我陪你一起去寄。',
+          beats: [
+            h('……你真是，比我还固执。'),
+          ],
+          flag: '知道她每月匿名寄钱的原因',
+          affection: 3,
+        },
+        {
+          id: 'logic',
+          label: '从法律上说，那不完全是你的责任。',
+          beats: [
+            h('我说了，别跟我讲这个。'),
+          ],
+          affection: -3,
+          cold: true,
+        },
+      ],
+    },
+    h4: {
+      prompt: '“签不签？我这次，不接受异议。”',
+      options: [
+        {
+          id: 'sign',
+          label: '（签下名字）没有异议，永久有效。',
+          beats: [
+            h('……成交。不许反悔，我会追究到底。'),
+          ],
+          flag: '签下了她的“补充协议”',
+          affection: 4,
+        },
+        {
+          id: 'clause',
+          label: '我要加一条：甲方也不许对别人这么凶。',
+          beats: [
+            h('……可以。但只对你温柔，这个不在条款里。'),
+          ],
+          flag: '签下了她的“补充协议”',
+          affection: 3,
+        },
+        {
+          id: 'lawyer',
+          label: '我要先请律师审一下。',
+          beats: [
+            h('我就是律师！……你故意的吧。'),
+          ],
+          affection: 1,
+        },
+      ],
+    },
+  },
+  /** One mood is rolled per session; it changes tone and gates some surprises. */
+  moods: [
+    {
+      id: 'won',
+      name: '刚打赢官司',
+      weight: 1,
+      prompt: '她今天刚赢了一场案子，心情很好：毒舌依旧但带着笑，愿意请客，也更愿意聊私事。',
+      greeting: '她晃了晃手里的威士忌：“今天我买单。别问为什么，问就是赢了。”',
+    },
+    {
+      id: 'overtime',
+      name: '连续加班',
+      weight: 2,
+      prompt: '她已经连续加班一周，说话更冲、更简短；但如果你提到吃饭或休息，她会嘴硬地接受。',
+      greeting: '她的眼镜推到了头顶，桌上的咖啡已经凉了。',
+    },
+    {
+      id: 'cat',
+      name: '猫生病了',
+      weight: 1,
+      prompt: '她家的猫这两天生病了，她有点心不在焉，提到猫时语气会一下子软下来。',
+      greeting: '她在看手机里的宠物医院消息，眉头一直皱着。',
+    },
+  ],
+  surprises: [
+    {
+      id: 'cat-photo',
+      title: '猫的照片',
+      beats: [
+        n('她的手机屏幕亮了，锁屏是一只橘猫瘫在一堆卷宗上。'),
+        h('……看什么看。那是我的助理，名字叫“证据”。'),
+      ],
+      choice: {
+        prompt: '她想把手机收起来。',
+        options: [
+          {
+            id: 'name',
+            label: '“证据”？好名字。我能见见它吗？',
+            beats: [
+              h('它不见生人。……你可以例外。'),
+            ],
+            affection: 2,
+            flag: '和她约好去见她的猫',
+          },
+          {
+            id: 'tease',
+            label: '原来方律师也会撸猫。',
+            beats: [
+              h('撸猫是正当的压力管理手段。'),
+            ],
+            affection: 1,
+          },
+        ],
+      },
+    },
+    {
+      id: 'skewers',
+      title: '深夜的烤串',
+      minStage: 'familiar',
+      beats: [
+        n('凌晨一点，你收到她的定位，是一家路边的烤串摊。'),
+        h('别误会，点多了，吃不完。……十分钟内到。'),
+      ],
+    },
+  ],
+  /** Jealousy / misunderstanding scenes, triggered by what the player says. */
+  tensions: [
+    {
+      id: 'jealous-bar',
+      kind: 'jealousy',
+      minStage: 'familiar',
+      keywords: ['别的女生', '女朋友', '前任', '约会', '相亲', '女强人'],
+      beats: [
+        n('她晃了晃酒杯，冰块撞在杯壁上，声音很清脆。'),
+        h('哦？说说看，她是哪里比我好。……我是说，你的眼光哪里出了问题。'),
+      ],
+      choice: {
+        prompt: '她在等你的“陈述”。',
+        options: [
+          {
+            id: 'defend',
+            label: '没有人比你好。这是证据充分的结论。',
+            beats: [
+              h('……陈述有效。本庭采纳。'),
+            ],
+            affection: 2,
+            flag: '向她澄清过“别人”的事',
+          },
+          {
+            id: 'evade',
+            label: '这个我保持沉默。',
+            beats: [
+              h('沉默在这里不是你的权利。'),
+            ],
+            affection: -1,
+          },
+          {
+            id: 'list',
+            label: '她温柔，不像你这么凶。',
+            beats: [
+              h('……好。我知道了。'),
+            ],
+            affection: -4,
+            cold: true,
+          },
+        ],
+      },
+    },
+    {
+      id: 'pretty',
+      kind: 'misunderstanding',
+      minStage: 'stranger',
+      keywords: ['美女', '花瓶', '靠脸'],
+      beats: [
+        n('她的表情冷了下来，把文件合上。'),
+        h('我当了八年律师，你只看见了这个？'),
+      ],
+      choice: {
+        prompt: '她等你解释。',
+        options: [
+          {
+            id: 'correct',
+            label: '我说错了。你最厉害的是让对方律师说不出话。',
+            beats: [
+              h('……这还差不多。'),
+            ],
+            affection: 1,
+            warm: true,
+          },
+          {
+            id: 'double',
+            label: '夸你好看也不行？',
+            beats: [
+              h('不行。在这里不行。'),
+            ],
+            affection: -2,
+            cold: true,
+          },
+        ],
+      },
+    },
+  ],
+  coldLines: ['有事说事。', '嗯。', '我在看卷宗。', '下一个问题。'],
+  coldStart: {
+    beats: [
+      n('她推了推眼镜，重新低头看卷宗，像你不存在一样。'),
+    ],
+  },
+  coldRecovery: {
+    keywords: ['我认错', '撤回'],
+    beats: [
+      n('她停下笔，抬眼看你，嘴角终于动了动。'),
+      h('……认错态度良好，酌情从轻。'),
+    ],
+  },
 };

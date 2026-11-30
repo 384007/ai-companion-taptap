@@ -105,4 +105,289 @@ export default {
     thoughtful: ['三点。第一，我听到了；第二，我在考虑；第三，给我一点时间。', '这个问题，值得开一个会。'],
     neutral: ['给你五分钟，说吧。', '继续，我在听。'],
   },
+
+  // ---- gameplay (supplement 2) ----
+  /** Heart-event choices, keyed by heartEvents[].id: the scripted scene ends on a real choice in story mode. */
+  heartChoices: {
+    h1: {
+      prompt: '周四晚上七点那一格，写着你的名字。',
+      options: [
+        {
+          id: 'early',
+          label: '我六点五十就到。',
+          beats: [
+            h('六点五十五就够了。……别让我等，也别让我等不到。'),
+          ],
+          flag: '答应她周四七点从不迟到',
+          affection: 3,
+        },
+        {
+          id: 'plan',
+          label: '那这一格的议程是什么？',
+          beats: [
+            h('议程：无。这是我日程表上唯一没有议程的一格。'),
+          ],
+          affection: 2,
+        },
+        {
+          id: 'maybe',
+          label: '看情况吧，我尽量。',
+          beats: [
+            h('……“尽量”不在我的词典里。'),
+          ],
+          affection: -3,
+        },
+      ],
+    },
+    h2: {
+      prompt: '“下次下雨，提前告诉我，我去接你。”',
+      options: [
+        {
+          id: 'sorry',
+          label: '对不起让你等了四十分钟。下次我一定提前说。',
+          beats: [
+            h('道歉收下了。……下次，我也会等。'),
+          ],
+          flag: '让她破例等了四十分钟',
+          affection: 3,
+        },
+        {
+          id: 'why',
+          label: '你为什么不走？',
+          beats: [
+            h('……因为我想知道，你会不会来。'),
+          ],
+          flag: '让她破例等了四十分钟',
+          affection: 3,
+        },
+        {
+          id: 'excuse',
+          label: '地铁停运又不是我的错。',
+          beats: [
+            h('我没说是你的错。我说的是，我在等。'),
+          ],
+          affection: -2,
+        },
+      ],
+    },
+    h3: {
+      prompt: '“这件事，我连助理都没告诉。……你知道就好。”',
+      options: [
+        {
+          id: 'keep',
+          label: '我会保密。下次来，我帮奶奶穿针。',
+          beats: [
+            h('……她眼睛不好，会很高兴的。'),
+          ],
+          flag: '知道她偷偷维持着祖母的裁缝铺',
+          affection: 4,
+          memory: '她用奖金偷偷维持祖母的裁缝铺',
+        },
+        {
+          id: 'sunday',
+          label: '周日的那个地址，就是这里吧？',
+          beats: [
+            h('……你观察力太强了。是。'),
+          ],
+          flag: '知道她偷偷维持着祖母的裁缝铺',
+          affection: 3,
+        },
+        {
+          id: 'waste',
+          label: '一直亏钱，值得吗？',
+          beats: [
+            h('有些东西，不能用值不值得算。'),
+          ],
+          affection: -3,
+          cold: true,
+        },
+      ],
+    },
+    h4: {
+      prompt: '她的腕表还带着体温，躺在你手心。',
+      options: [
+        {
+          id: 'wear',
+          label: '（把表戴在自己手上）那以后，你的时间归我管。',
+          beats: [
+            h('……成交。但每周日晚上，要陪我去看奶奶。'),
+          ],
+          flag: '收下了她的腕表',
+          affection: 4,
+        },
+        {
+          id: 'return',
+          label: '（把表重新戴回她手上）你的时间，我们一起用。',
+          beats: [
+            h('……这比我设计过的任何方案都好。'),
+          ],
+          flag: '收下了她的腕表',
+          affection: 4,
+        },
+        {
+          id: 'joke',
+          label: '这是期权吗？',
+          beats: [
+            h('是终身期权。不可转让。'),
+          ],
+          affection: 2,
+        },
+      ],
+    },
+  },
+  /** One mood is rolled per session; it changes tone and gates some surprises. */
+  moods: [
+    {
+      id: 'deal',
+      name: '交易日',
+      weight: 2,
+      prompt: '今天有一笔大交易，她极度高效、说话精确到秒，没有耐心听废话；但你一句准确的关心会让她停顿。',
+      greeting: '她一手拿着两部手机，另一只手比了个“一分钟”的手势。',
+    },
+    {
+      id: 'sunday',
+      name: '周日',
+      weight: 1,
+      prompt: '今天是周日，她刚陪祖母吃完饭，罕见地放松，语气柔和，偶尔会提起小时候。',
+      greeting: '她没穿西装，换了一件旧毛衣，手里拎着一盒祖母做的点心。',
+    },
+    {
+      id: 'jetlag',
+      name: '刚落地',
+      weight: 1,
+      prompt: '她刚从海外飞回来，有点时差，反应慢半拍，会因此懊恼；你的照顾会被她默默记下。',
+      greeting: '她靠在车边，墨镜没摘：“别说话，让我先喝完这杯咖啡。”',
+    },
+  ],
+  surprises: [
+    {
+      id: 'extra-five',
+      title: '多出来的五分钟',
+      beats: [
+        n('会议提前结束，她看了一眼手表，又看了一眼你。'),
+        h('我多出来五分钟。……你想怎么用？'),
+      ],
+      choice: {
+        prompt: '五分钟，她交给你安排。',
+        options: [
+          {
+            id: 'walk',
+            label: '下楼走一走，不看手机。',
+            beats: [
+              h('……好。手机交给你保管。'),
+            ],
+            affection: 2,
+            flag: '和她用过多出来的五分钟',
+          },
+          {
+            id: 'coffee',
+            label: '去喝杯咖啡，我请。',
+            beats: [
+              h('可以。但我选店，你的品味我不放心。'),
+            ],
+            affection: 1,
+          },
+        ],
+      },
+    },
+    {
+      id: 'thimble',
+      title: '顶针',
+      minStage: 'familiar',
+      beats: [
+        n('她的西装口袋里掉出一枚银色的顶针，在地上转了两圈。'),
+        h('……那是我的护身符。别笑。'),
+      ],
+    },
+  ],
+  /** Jealousy / misunderstanding scenes, triggered by what the player says. */
+  tensions: [
+    {
+      id: 'jealous-deal',
+      kind: 'jealousy',
+      minStage: 'familiar',
+      keywords: ['别的女生', '女朋友', '前任', '约会', '相亲', '暧昧对象'],
+      beats: [
+        n('她把平板合上，动作比平时慢了半拍。'),
+        h('明白了。那你周四七点，还有空吗？'),
+      ],
+      choice: {
+        prompt: '她在等一个确定的答案。',
+        options: [
+          {
+            id: 'yes',
+            label: '周四七点永远是你的。',
+            beats: [
+              h('……好。这句话我记下了，有法律效力。'),
+            ],
+            affection: 2,
+            flag: '向她澄清过“别人”的事',
+          },
+          {
+            id: 'vague',
+            label: '看情况吧。',
+            beats: [
+              h('“看情况”。我知道了。'),
+            ],
+            affection: -3,
+            cold: true,
+          },
+          {
+            id: 'ask',
+            label: '你在意？',
+            beats: [
+              h('我在意所有不确定的变量。……尤其是你。'),
+            ],
+            affection: 0,
+          },
+        ],
+      },
+    },
+    {
+      id: 'late',
+      kind: 'misunderstanding',
+      minStage: 'stranger',
+      keywords: ['晚点', '迟到', '等等我', '再等一下'],
+      beats: [
+        n('她看了一眼腕表，表情一点点冷下去。'),
+        h('我的时间，你知道有多少人在排队吗？'),
+      ],
+      choice: {
+        prompt: '她已经拿起了包。',
+        options: [
+          {
+            id: 'promise',
+            label: '对不起。这次是我不对，下次提前十分钟。',
+            beats: [
+              h('……记住你说的话。'),
+            ],
+            affection: 1,
+            warm: true,
+          },
+          {
+            id: 'shrug',
+            label: '就几分钟而已嘛。',
+            beats: [
+              h('几分钟，就是全部。'),
+            ],
+            affection: -3,
+            cold: true,
+          },
+        ],
+      },
+    },
+  ],
+  coldLines: ['说重点。', '我只有一分钟。', '嗯。', '还有别的吗？'],
+  coldStart: {
+    beats: [
+      n('她低头看表，像是在计算还要给你多少时间。'),
+    ],
+  },
+  coldRecovery: {
+    keywords: ['我保证', '下次不会了'],
+    beats: [
+      n('她把手表转了一圈，终于叹了口气。'),
+      h('……这次的违约，我不追究了。'),
+    ],
+  },
 };

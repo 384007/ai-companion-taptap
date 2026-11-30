@@ -7,16 +7,20 @@ import { createPortrait } from '../components/portrait.js';
 import { createTabs } from '../components/tabs.js';
 import { storyProgress } from '../../story/progress.js';
 import { overallCompletion } from '../../story/gallery.js';
+import { storyCompletion } from '../../story/completion.js';
+import { checkIn, checkinPreview } from '../../economy/checkin.js';
+import { toast } from '../components/overlays.js';
 
 export function storyCard(ctx, story, { onOpen } = {}) {
   const { cfg, save } = ctx;
   const h = ctx.getHeroine(story.heroineId);
   const prog = storyProgress(save, story, cfg.affection.stages);
-  const state = { new: '未开始', setup: '待开启', playing: '进行中' }[prog.state];
+  const comp = storyCompletion(save, story, h);
+  const state = comp.cleared ? '已通关' : { new: '未开始', setup: '待开启', playing: '进行中' }[prog.state];
   return el(
     'button',
     { class: `story-card st-${prog.state}`, 'aria-label': `${story.title}，${h.name}，${state}`, on: { click: () => onOpen?.(story) } },
-    el('div', { class: 'cover' }, createPortrait(h, { srcs: [story.cover, h.portrait, h.portraitFallback] }), el('div', { class: 'shade' }), el('div', { class: 'ai-badge', text: cfg.compliance.aiLabel }), el('span', { class: `state chip${prog.state === 'playing' ? ' gold' : ''}`, text: state })),
+    el('div', { class: 'cover' }, createPortrait(h, { srcs: [story.cover, h.portrait, h.portraitFallback] }), el('div', { class: 'shade' }), el('div', { class: 'ai-badge', text: cfg.compliance.aiLabel }), el('span', { class: `state chip${prog.state === 'playing' || comp.cleared ? ' gold' : ''}`, text: state }), prog.state !== 'new' ? el('span', { class: 'comp', text: `${comp.pct}%` }) : null),
     el(
       'div',
       { class: 'meta' },
@@ -53,6 +57,24 @@ export function homeScreen(ctx) {
       )
     : null;
 
+  // daily check-in: a reason to come back tomorrow
+  const pre = checkinPreview(save, cfg.economy);
+  const checkBtn = el('button', { class: `checkin glass${pre.done ? ' done' : ''}` });
+  const renderCheck = (p) =>
+    checkBtn.replaceChildren(
+      el('div', { class: 'k eyebrow', text: p.done ? `连续签到 ${p.streak} 天` : `签到 · 第 ${p.streak} 天` }),
+      el('div', { class: 't', text: p.done ? `今日已签到 · 明天 +${p.tomorrow} 次` : `领取 +${p.reward} 次对话机会` }),
+    );
+  renderCheck(pre);
+  checkBtn.addEventListener('click', () => {
+    const r = checkIn(save, cfg.economy);
+    if (!r.ok) return toast(`今天已经签到过了，明天再来领 +${r.tomorrow} 次`);
+    ctx.persist();
+    toast(el('span', {}, '签到成功 · 获得 ', el('b', { text: `${r.granted}` }), ` 次 · 连续 ${r.streak} 天`));
+    checkBtn.classList.add('done');
+    renderCheck(checkinPreview(save, cfg.economy));
+  });
+
   const root = el(
     'div',
     { class: 'home' },
@@ -64,7 +86,7 @@ export function homeScreen(ctx) {
       el('button', { class: 'icon-btn', 'aria-label': '设置', on: { click: () => ctx.nav('settings', { from: 'home' }) } }, icon('gear')),
     ),
     createTabs(ctx, 'home'),
-    el('div', { class: 'scroll shelf', style: { flex: '1' } }, cont, el('div', { class: 'shelf-grid' }, stories.map((s) => storyCard(ctx, s, { onOpen: open })))),
+    el('div', { class: 'scroll shelf', style: { flex: '1' } }, checkBtn, cont, el('div', { class: 'shelf-grid' }, stories.map((s) => storyCard(ctx, s, { onOpen: open })))),
   );
   return { el: root };
 }

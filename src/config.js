@@ -76,6 +76,7 @@ const DEFAULTS = {
     tokenBudget: 6000, // estimated prompt tokens for a turn request
     responseMaxChars: 900,
     minutesPerTurn: 6, // in-world clock advance per story turn (status header)
+    scriptedEpisodeMinTurns: 3, // a written episode goal cannot complete before this many turns
     endingCheckEvery: 3, // story endings are checked every N turns (and on stage changes / episode ends)
   },
 
@@ -83,11 +84,16 @@ const DEFAULTS = {
     max: 100,
     /** 5 stages. `min` is the threshold; crossing upward triggers that stage's heart event. */
     stages: [
-      { id: 'stranger', name: '初识', min: 0, desc: '刚刚认识。她礼貌、客气，保持着社交距离。' },
-      { id: 'familiar', name: '熟悉', min: 20, desc: '她记住了你。会主动聊起自己的日常，偶尔开个玩笑。' },
-      { id: 'heartbeat', name: '心动', min: 40, desc: '她开始在意你的情绪，也会露出不轻易示人的一面。' },
-      { id: 'ambiguous', name: '暧昧', min: 60, desc: '彼此心照不宣。一句话、一个眼神都带着试探。' },
-      { id: 'lover', name: '恋人', min: 80, desc: '你们确认了心意。她愿意把秘密和未来都交给你。' },
+      { id: 'stranger', name: '初识', min: 0, desc: '刚刚认识。她礼貌、客气，保持着社交距离。',
+        behaviour: '她礼貌、得体，但保持社交距离：不主动谈私事，不接受肢体接触，称呼客气；被冒犯会明确拒绝或转移话题。可以对你好奇，但不会轻易相信你。' },
+      { id: 'familiar', name: '熟悉', min: 20, desc: '她记住了你。会主动聊起自己的日常，偶尔开个玩笑。',
+        behaviour: '她记得你说过的话，会主动分享日常、开些小玩笑、偶尔抱怨工作；仍然不谈秘密，对暧昧的话会装作没听懂或轻轻挡回去。' },
+      { id: 'heartbeat', name: '心动', min: 40, desc: '她开始在意你的情绪，也会露出不轻易示人的一面。',
+        behaviour: '她开始在意你：会因为你一句话开心或失落，会找借口多待一会儿，偶尔露出不轻易示人的一面；你靠近时会脸红但不躲开，仍不会先表白。' },
+      { id: 'ambiguous', name: '暧昧', min: 60, desc: '彼此心照不宣。一句话、一个眼神都带着试探。',
+        behaviour: '彼此心照不宣：她会试探你的心意，会吃醋、会撒娇、会主动约你；可以牵手、拥抱；愿意碰触秘密的边缘，但要你先给出真心。' },
+      { id: 'lover', name: '恋人', min: 80, desc: '你们确认了心意。她愿意把秘密和未来都交给你。',
+        behaviour: '她是你的恋人：坦率地表达喜欢与想念，会依赖你也会照顾你，愿意分享秘密与未来的打算；亲密表达仍含蓄优雅。被冷落时她会难过，并且直说。' },
     ],
     llmDeltaMin: -3,
     llmDeltaMax: 5,
@@ -108,6 +114,24 @@ const DEFAULTS = {
     adRewardTurns: 10,
     adDailyCap: 5,
     stubAdDurationMs: 1500, // stub rewarded-ad "playback" time
+    dailyGreetingTurns: 2, // bonus turns from each heroine's first-open greeting of the day (local wallet)
+    checkinRewards: [5, 5, 6, 6, 8, 8, 12], // daily check-in by streak day (cycles every 7 days)
+  },
+
+  /** Consequence and tension (story mode). The engine, not the LLM, owns these rules. */
+  tension: {
+    coldTriggerDelta: -3, // a single turn at or below this delta starts a cold period
+    coldAfterNegatives: 2, // ...or this many negative turns in a row
+    coldTurns: 4, // length of a cold period
+    coldGainFactor: 0.5, // positive affection gains are scaled by this while she is cold
+    apologyKeywords: ['对不起', '抱歉', '是我不好', '我错了', '别生气', '原谅我'],
+    tensionCooldownTurns: 8, // turns between jealousy / misunderstanding scenes
+  },
+
+  /** Surprise events from each heroine's written pool (story mode). */
+  surprise: {
+    chance: 0.15, // per eligible turn
+    cooldownTurns: 6,
   },
 
   compliance: {

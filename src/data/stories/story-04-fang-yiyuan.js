@@ -69,4 +69,120 @@ export default {
       ],
     },
   ],
+  /** Written episodes: e1 -> e2 -> e3 main line; a stalled episode ends cold into the mend episode. */
+  episodes: [
+    {
+      id: 'objection-ep',
+      title: '异议成立',
+      goal: '在一场你来我往的斗嘴里，赢下她一次',
+      hook: '她的手机屏幕亮起：一条匿名汇款提醒。',
+      opening: [
+        n('她把卷宗推到一边，转向你，眼神像在法庭上看着证人。'),
+        h('好，你说。我听着。'),
+      ],
+      objective: { minGain: 4, keywords: ['反驳', '证据', '你说得对', '逻辑'] },
+      maxTurns: 8,
+      next: 'midnight-skewers',
+      coldNext: 'case-dismissed',
+      completeBeats: [
+        n('她举起双手：“……异议成立。”然后笑着把自己那杯酒推到了你面前。'),
+      ],
+      coldBeats: [
+        n('她赢了，赢得毫无悬念。她拍了拍你的肩：“下次多准备点证据。”'),
+      ],
+    },
+    {
+      id: 'midnight-skewers',
+      title: '凌晨的烤串摊',
+      goal: '在深夜的烤串摊，让她卸下律师的样子',
+      hook: '她说今晚不想回家，因为家里的猫生病了。',
+      opening: [
+        n('凌晨一点的路边摊，她把西装外套搭在塑料椅上，袖子挽到手肘。'),
+        h('胃好了吗？今天不许喝酒。', { ifFlag: '收过她“顺便”买的粥' }),
+      ],
+      objective: { minGain: 5, keywords: ['辛苦', '猫', '烤串', '休息', '别撑着'] },
+      maxTurns: 10,
+      next: 'closing-argument',
+      coldNext: 'case-dismissed',
+      bonusFlags: ['对她说过“你是个好人”'],
+      choicePoint: {
+        atTurn: 2,
+        prompt: '她盯着烤架，忽然问你：“你觉得律师是好人吗？”',
+        options: [
+          {
+            id: 'good',
+            label: '你是。我见过你帮保洁阿姨打官司。',
+            beats: [
+              h('……你调查我？……算了，谢谢。'),
+            ],
+            flag: '对她说过“你是个好人”',
+            affection: 3,
+          },
+          {
+            id: 'depends',
+            label: '看是什么律师。',
+            beats: [
+              h('严谨。我喜欢这个回答。'),
+            ],
+            affection: 1,
+          },
+          {
+            id: 'no',
+            label: '律师不都是为钱吗？',
+            beats: [
+              h('……嗯，大部分是。'),
+            ],
+            affection: -2,
+          },
+        ],
+      },
+      completeBeats: [
+        n('烤串吃完了。她靠在你肩上，打了个很小的哈欠。'),
+        h('……今天，就当我休庭了。'),
+      ],
+      coldBeats: [
+        n('她付了钱，说明天还要开庭。出租车的尾灯消失在长安街上。'),
+      ],
+    },
+    {
+      id: 'closing-argument',
+      title: '结案陈词',
+      goal: '陪她去一趟那个她每月寄钱的地址',
+      hook: '汇款单上的地址，在一座你没听说过的小城。',
+      opening: [
+        n('高铁上，她一路都在看窗外。'),
+        h('……你知道我为什么带你来。', { ifFlag: '知道她每月匿名寄钱的原因' }),
+      ],
+      objective: { minGain: 6, keywords: ['陪你', '一起去', '不是你的错', '我在'] },
+      maxTurns: 10,
+      coldNext: 'case-dismissed',
+      bonusFlags: ['知道她每月匿名寄钱的原因', '对她说过“你是个好人”'],
+      completeBeats: [
+        n('那户人家的门开了。她站在门口，第一次说出了那句准备了五年的话。'),
+        n('回程的车上，她握着你的手，一直没放开。'),
+      ],
+      coldBeats: [
+        n('她在那户人家的楼下站了很久，最后只把信封塞进了信箱。'),
+      ],
+    },
+    {
+      id: 'case-dismissed',
+      kind: 'mend',
+      title: '驳回',
+      goal: '让她重新接受你的“上诉”',
+      hook: '她把你的消息设成了免打扰。',
+      opening: [
+        n('你在律所楼下等到十一点。她出来时看见你，脚步停了一下。'),
+        h('……有话快说。我给你三分钟陈述。'),
+      ],
+      objective: { minGain: 1, keywords: ['对不起', '抱歉', '是我不好', '我错了', '我认错', '撤回', '上诉'] },
+      maxTurns: 6,
+      completeBeats: [
+        n('三分钟过去了。她叹了口气：“……上诉成立。走吧，请你吃夜宵。”'),
+      ],
+      coldBeats: [
+        n('“驳回。”她说完就上了车。你们的关系，暂时休庭。'),
+      ],
+    },
+  ],
 };

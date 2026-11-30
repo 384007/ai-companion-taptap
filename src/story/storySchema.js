@@ -8,6 +8,8 @@
  */
 import { SCENES } from '../data/scenes.js';
 import { RARITIES } from './endings.js';
+import { validateChoice } from './choices.js';
+import { validateEpisodes } from './scripted.js';
 
 const REQUIRED = ['id', 'heroineId', 'title', 'hook', 'synopsis', 'tags', 'worldNotes', 'roles'];
 
@@ -70,6 +72,8 @@ export function validateStory(s, { getHeroine, stages } = {}) {
     checkBeats(s.prologue.beats, 'prologue', errs);
   } else errs.push('missing intros (or a legacy prologue)');
   checkStarters(s.starters, 'story', errs);
+  // written episodes (optional; flagship stories ship at least 3 main episodes)
+  if (s.episodes !== undefined) errs.push(...validateEpisodes(s.episodes, { scenes: SCENES, validateChoice, checkBeats }));
   // endings (optional)
   if (s.endings !== undefined) {
     if (!Array.isArray(s.endings)) errs.push('endings must be an array');

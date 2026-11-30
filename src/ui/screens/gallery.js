@@ -7,6 +7,7 @@ import { galleryItems, isUnlocked, heroineCompletion, overallCompletion, heroine
 import { RARITY_LABEL, endingRequirement, endingReached } from '../../story/endings.js';
 import { introOf } from '../../story/intros.js';
 import { resolveIdentity, fillBeats } from '../../story/identity.js';
+import { storyCompletion } from '../../story/completion.js';
 
 /** Where the gallery's back button goes, by the screen that opened it. */
 function backTarget(params) {
@@ -62,7 +63,11 @@ export function galleryScreen(ctx, params = {}) {
         cards.push(card);
       }
     }
-    endWrap.replaceChildren(...(cards.length ? [el('div', { class: 'gal-sub', text: '结 局' }), ...cards] : []));
+    const comps = ctx.storiesForHeroine(h.id).map((st) => {
+      const c = storyCompletion(save, st, h);
+      return el('div', { class: 'story-comp' }, el('div', { class: 'nm serif', text: `《${st.title}》` }), el('div', { class: 'mini-bar' }, el('i', { style: { width: `${c.pct}%` } })), el('span', { class: c.cleared ? 'gold-2' : 'faint', text: c.cleared ? `已通关 · ${c.pct}%` : `${c.pct}%` }));
+    });
+    endWrap.replaceChildren(el('div', { class: 'gal-sub', text: '故 事 收 集' }), ...comps, ...(cards.length ? [el('div', { class: 'gal-sub', text: '结 局' }), ...cards] : []));
   }
 
   function select(hid) {

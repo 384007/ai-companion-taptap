@@ -106,4 +106,289 @@ export default {
     thoughtful: ['这个问题，像一幅还没干透的画。', '让我想想该用什么颜色来回答你。'],
     neutral: ['你说。我在看，也在听。', '继续吧，我喜欢你说话时的样子。'],
   },
+
+  // ---- gameplay (supplement 2) ----
+  /** Heart-event choices, keyed by heartEvents[].id: the scripted scene ends on a real choice in story mode. */
+  heartChoices: {
+    h1: {
+      prompt: '她耳尖微红，等你说点什么。',
+      options: [
+        {
+          id: 'minute',
+          label: '下一场展，我还站一分钟。',
+          beats: [
+            h('……那我会把那件作品，挂在最好的光里。'),
+          ],
+          flag: '答应她每场展都站一分钟',
+          affection: 3,
+        },
+        {
+          id: 'selfish',
+          label: '策展人的私心，我收下了。',
+          beats: [
+            h('收下了，就不许还。'),
+          ],
+          affection: 2,
+        },
+        {
+          id: 'photo',
+          label: '我能拍下来发朋友圈吗？',
+          beats: [
+            h('……请不要。这一行字，不是给所有人看的。'),
+          ],
+          affection: -2,
+        },
+      ],
+    },
+    h2: {
+      prompt: '“和你在一起的时候，我好像总能看见新的颜色。”',
+      options: [
+        {
+          id: 'name',
+          label: '那这个颜色，叫什么？',
+          beats: [
+            h('……还没有名字。我想等它再深一点。'),
+          ],
+          flag: '和她看过普鲁士蓝的雨',
+          affection: 3,
+        },
+        {
+          id: 'rain',
+          label: '（陪她一起仰头淋雨）',
+          beats: [
+            h('你会感冒的……算了，一起感冒吧。'),
+          ],
+          flag: '和她看过普鲁士蓝的雨',
+          affection: 3,
+        },
+        {
+          id: 'umbrella',
+          label: '先打伞吧，别着凉。',
+          beats: [
+            h('嗯。你说得对。'),
+          ],
+          affection: 0,
+        },
+      ],
+    },
+    h3: {
+      prompt: '“你说，我是不是很胆小？”',
+      options: [
+        {
+          id: 'brave',
+          label: '写了这么多年，这比寄出去更需要勇气。',
+          beats: [
+            h('……你总能看见画框外面的东西。'),
+          ],
+          flag: '看过她铁盒里没寄出的信',
+          affection: 4,
+          memory: '她每年给父亲写回信却从不寄出',
+        },
+        {
+          id: 'send',
+          label: '要不要挑一封，现在就寄出去？',
+          beats: [
+            h('……不是现在。但谢谢你，没有替我决定。'),
+          ],
+          flag: '看过她铁盒里没寄出的信',
+          affection: 2,
+        },
+        {
+          id: 'dad',
+          label: '你爸爸其实也挺不容易的吧。',
+          beats: [
+            h('……请你不要替他说话。'),
+          ],
+          affection: -4,
+          cold: true,
+        },
+      ],
+    },
+    h4: {
+      prompt: '“这封信，你愿意亲手收下它吗？”',
+      options: [
+        {
+          id: 'take',
+          label: '（接过信，当着她的面拆开）',
+          beats: [
+            h('你……现在就读？……好，我在这里。'),
+          ],
+          flag: '亲手收下了她的信',
+          affection: 4,
+        },
+        {
+          id: 'reply',
+          label: '我收下。也会写回信，而且一定寄出去。',
+          beats: [
+            h('一定要寄。我会每天去看信箱。'),
+          ],
+          flag: '亲手收下了她的信',
+          affection: 4,
+        },
+        {
+          id: 'later',
+          label: '等展览结束，我再来拿。',
+          beats: [
+            h('……好。它会一直在这里。'),
+          ],
+          affection: 1,
+        },
+      ],
+    },
+  },
+  /** One mood is rolled per session; it changes tone and gates some surprises. */
+  moods: [
+    {
+      id: 'install',
+      name: '布展中',
+      weight: 2,
+      prompt: '她今天在布展，神经紧绷、要求严苛，说话像在给工人下指令；你的耐心会被她看在眼里。',
+      greeting: '她戴着白手套，正对着一面空墙比划，头也没回：“等我三分钟。”',
+    },
+    {
+      id: 'postcard',
+      name: '收到明信片',
+      weight: 1,
+      prompt: '她今天收到了父亲的明信片，心情复杂：比平时更沉默，容易被触动，提到父亲会变得尖锐。',
+      greeting: '她手里捏着一张明信片，看见你时下意识地把它翻了过去。',
+    },
+    {
+      id: 'inspired',
+      name: '灵感来了',
+      weight: 1,
+      prompt: '她今天灵感很好，话比平时多，会用颜色和光来形容一切，也更愿意靠近你。',
+      greeting: '她的眼睛很亮，拉着你的袖子：“你来得正好，帮我看一个东西。”',
+    },
+  ],
+  surprises: [
+    {
+      id: 'after-hours',
+      title: '闭馆后的美术馆',
+      beats: [
+        n('闭馆后，整座美术馆只剩应急灯。她带你走进一间还没开放的展厅。'),
+        h('明天才开展。你是第一个观众。'),
+      ],
+      choice: {
+        prompt: '展厅中央只有一束光。',
+        options: [
+          {
+            id: 'stand',
+            label: '（站进那束光里）',
+            beats: [
+              h('……别动。我想记住这个画面。'),
+            ],
+            affection: 2,
+            flag: '在闭馆后的展厅站进过那束光',
+          },
+          {
+            id: 'ask',
+            label: '这个展，叫什么名字？',
+            beats: [
+              h('还没想好。也许，就叫你的名字。'),
+            ],
+            affection: 1,
+          },
+        ],
+      },
+    },
+    {
+      id: 'sketch',
+      title: '素描本',
+      minStage: 'familiar',
+      beats: [
+        n('她的素描本从包里滑出来，摊开的那一页，画的是一个站在画前的背影。'),
+        h('……那是练习。很久以前的练习。'),
+      ],
+    },
+  ],
+  /** Jealousy / misunderstanding scenes, triggered by what the player says. */
+  tensions: [
+    {
+      id: 'jealous-gallery',
+      kind: 'jealousy',
+      minStage: 'familiar',
+      keywords: ['别的女生', '女朋友', '前任', '约会', '相亲', '暧昧对象'],
+      beats: [
+        n('她看着墙上的画，声音很轻。'),
+        h('……原来如此。'),
+      ],
+      choice: {
+        prompt: '她转身往展厅深处走去。',
+        options: [
+          {
+            id: 'follow',
+            label: '（追上去）我只想和你看展。',
+            beats: [
+              h('……那就别站得那么远。'),
+            ],
+            affection: 2,
+            flag: '向她澄清过“别人”的事',
+          },
+          {
+            id: 'wait',
+            label: '（留在原地等她回来）',
+            beats: [
+              h('你还在。……嗯，我回来了。'),
+            ],
+            affection: 1,
+          },
+          {
+            id: 'more',
+            label: '她也很懂艺术。',
+            beats: [
+              h('那你们一定很聊得来。'),
+            ],
+            affection: -3,
+            cold: true,
+          },
+        ],
+      },
+    },
+    {
+      id: 'price',
+      kind: 'misunderstanding',
+      minStage: 'stranger',
+      keywords: ['值多少钱', '看不懂', '能卖多少'],
+      beats: [
+        n('她的目光冷了一度。'),
+        h('这幅画的价值，不在价签上。'),
+      ],
+      choice: {
+        prompt: '她等你换一种说法。',
+        options: [
+          {
+            id: 'feel',
+            label: '对不起。我重新看——它让我想起一个等人回来的下午。',
+            beats: [
+              h('……这才是你。'),
+            ],
+            affection: 2,
+            warm: true,
+          },
+          {
+            id: 'honest',
+            label: '可我就是看不懂啊。',
+            beats: [
+              h('看不懂没关系。问价钱，有关系。'),
+            ],
+            affection: -2,
+            cold: true,
+          },
+        ],
+      },
+    },
+  ],
+  coldLines: ['嗯。', '你随意。', '我在工作。', '……是吗。'],
+  coldStart: {
+    beats: [
+      n('她的视线越过你，落在很远的一面白墙上。'),
+    ],
+  },
+  coldRecovery: {
+    keywords: ['我说错了', '我重新看'],
+    beats: [
+      n('她沉默了很久，终于回过头来。'),
+      h('……好。你再说一遍，用你自己的话。'),
+    ],
+  },
 };
