@@ -13,6 +13,10 @@
  * Voice messages（语音条）: the engine marks voice-worthy heroine lines with `voice: true` — the
  * daily greeting line, heart-event scene lines, the closing line of the prologue / opening, and the
  * first heroine reply after a stage-up (cue kept in `hs.voiceCue` until that reply arrives).
+ *
+ * Photo / video messages (supplement 5): a reply's optional `photo` / `video` field becomes a media
+ * beat. Library requests are resolved inside the turn; a live photo request is returned as
+ * `photoRequest` and resolved afterwards by `deliverPhoto` (the conversation never waits for it).
  */
 import { createHeroineSave, createStorySave } from '../core/schema.js';
 import { dayKey, pushCapped, truncate } from '../core/util.js';
@@ -35,10 +39,11 @@ import { clamp } from '../core/util.js';
 import { unlockContext, pickSceneMedia, pickGreetingVideo, markSeen } from './media.js';
 import { TURNS_EXHAUSTED } from '../llm/openaiProvider.js';
 import { flagVoiceLines } from '../voice/spoken.js';
+import { pickLibraryMedia, mockLivePhoto, chatMediaView, mediaBeat, withPhotoChip } from './chatMedia.js';
 
 export const MAX_INPUT_CHARS = 200;
 
-export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine, getStory = () => null, now = () => Date.now(), sessionId, getMedia = () => null }) {
+export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine, getStory = () => null, now = () => Date.now(), sessionId, getMedia = () => null, chatPhotos = null }) {
   const stages = cfg.affection.stages;
   const session = String(sessionId ?? now());
   const tcfg = cfg.tension;
@@ -289,6 +294,7 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     const beats = last
       ? [...(last.narration ? [{ type: 'narration', text: last.narration }] : []), ...(last.dialogue || []).map((d) => ({ type: 'line', who: d.who, text: d.text }))]
       : [{ type: 'narration', text: `${heroine.name}还在原地，像是在等你开口。` }];
+    if (last?.media?.length) beats.push(...last.media.map(mediaBeat));
     return { kind: 'resume', title: '', beats, sceneTag: hs.lastSceneTag, moodTag: hs.lastMoodTag, suggestions, status, pending, media: mediaFor(save, heroineId, { sceneTag: hs.lastSceneTag, mood: hs.lastMoodTag, seed: `resume|${hs.stats.totalTurns}` }) };
   }
 
@@ -400,10 +406,14 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     const ts = now();
     const ep = hs.episode.index;
     hs.turns.push({ role: 'player', text: input, ts, ep });
-    hs.turns.push({ role: 'heroine', text: dialogue.map((d) => d.text).join(' '), narration, dialogue: dialogue.map((d) => ({ who: d.who === '@heroine' ? heroine.name : d.who, text: d.text })), sceneTag, moodTag, ts, ep, ...(status ? { status: status.text } : {}) });
+    const heroTurn = { role: 'heroine', text: dialogue.map((d) => d.text).join(' '), narration, dialogue: dialogue.map((d) => ({ who: d.who === '@heroine' ? heroine.name : d.who, text: d.text })), sceneTag, moodTag, ts, ep, ...(status ? { status: status.text } : {}) };
+    hs.turns.push(heroTurn);
     if (hs.turns.length > cfg.story.storedTurnsMax) hs.turns.splice(0, hs.turns.length - cfg.story.storedTurnsMax);
     hs.episode.turnCount += 1;
     hs.stats.totalTurns += 1;
+
+    // photo / video messages: library now, live afterwards (deliverPhoto)
+    const { beats: mediaBeats, photoRequest } = turnMedia(save, heroineId, hs, parsed, { sceneTag, moodTag, ts, storyId: story?.id || null, turnRecord: heroTurn });
 
     // heart events (story mode: a scripted scene with a real choice that replaces free chat)
     const heartEvents = triggerHeartEvents(hs, heroine, story, aff.crossed, identity, save);
@@ -460,13 +470,14 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     const every = Math.max(1, cfg.story.endingCheckEvery || 1);
     if (story?.endings?.length && (hs.stats.totalTurns % every === 0 || aff.crossed.length || episode)) endings = checkEndings(save, story.id);
 
-    const suggestions = cleanSuggestions(parsed.suggestions, input);
+    const suggestions = cfg.chatMedia ? withPhotoChip(cleanSuggestions(parsed.suggestions, input), { totalTurns: hs.stats.totalTurns, lastPhotoTurn: hs.lastPhotoTurn, input, cm: cfg.chatMedia }) : cleanSuggestions(parsed.suggestions, input);
     hs.lastSuggestions = suggestions;
 
-    const beats = consumeVoiceCue(hs, heroine, [...(narration ? [{ type: 'narration', text: narration }] : []), ...dialogue.map((d) => ({ type: 'line', who: d.who, text: d.text }))], aff.crossed);
+    const beats = [...consumeVoiceCue(hs, heroine, [...(narration ? [{ type: 'narration', text: narration }] : []), ...dialogue.map((d) => ({ type: 'line', who: d.who, text: d.text }))], aff.crossed), ...mediaBeats];
     return {
       ok: true,
       suggestions,
+      photoRequest,
       status,
       endings,
       beats,
@@ -486,6 +497,70 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
       debug: { tokens, included, parseSource: parsed.source },
       balance: gate.balance(save),
     };
+  }
+
+  const chatMediaOn = () => cfg.chatMedia?.enabled !== false;
+  const hintAllowed = (hint) => filters.input.check(hint).ok && filters.output.check(hint).ok;
+
+  /** Record a delivered media message on its heroine turn and note when she last sent a photo. */
+  function recordMedia(hs, turnRecord, view) {
+    if (turnRecord) turnRecord.media = [...(turnRecord.media || []), view];
+    if (view.kind === 'photo') hs.lastPhotoTurn = hs.stats.totalTurns;
+  }
+
+  /**
+   * Media of one reply. `photo.source === 'library'` and `video` are picked from her library with
+   * the supplement-3 rules (no unlocked match -> nothing); `photo.source === 'live'` becomes a
+   * photoRequest for deliverPhoto, or nothing when no live photo path exists.
+   */
+  function turnMedia(save, heroineId, hs, parsed, { sceneTag, moodTag, ts, storyId, turnRecord }) {
+    const beats = [];
+    let photoRequest = null;
+    if (!chatMediaOn()) return { beats, photoRequest };
+    const lib = getMedia(heroineId);
+    const seed = `${heroineId}|chat|${hs.stats.totalTurns}`;
+    const fromLibrary = (req, kind) => {
+      if (!lib?.size || !hintAllowed(req.hint)) return;
+      const e = pickLibraryMedia(lib, { hint: req.hint, mood: moodTag, ctx: unlockContext(save, heroineId, stages), seed, currentScene: sceneTag, kind });
+      if (!e) return;
+      markSeen(save, heroineId, e.id);
+      const view = chatMediaView(e, 'library');
+      recordMedia(hs, turnRecord, view);
+      beats.push(mediaBeat(view));
+    };
+    const p = parsed.photo;
+    if (p?.source === 'library') fromLibrary(p, 'photo');
+    else if (p?.source === 'live' && chatPhotos?.available && !chatPhotos.capped?.() && hintAllowed(p.hint)) photoRequest = { heroineId, storyId, hint: p.hint, sceneTag: sceneTag || '', mood: moodTag || null, ts };
+    if (parsed.video?.source === 'library') fromLibrary(parsed.video, 'video');
+    return { beats, photoRequest };
+  }
+
+  /**
+   * Resolve a live photo request from sendTurn. Live: the gateway URL; mock: one of her library
+   * photos (or her portrait). Any failure, 429 daily cap or null URL -> null, silently. On success
+   * the photo is recorded on the turn it belongs to and returned as a media beat.
+   */
+  async function deliverPhoto(save, heroineId, req) {
+    if (!req?.hint || !chatPhotos || !chatMediaOn()) return null;
+    let heroine;
+    let hs;
+    try {
+      ({ heroine, hs } = resolve(save, heroineId, req.storyId ? { storyId: req.storyId } : {}));
+    } catch {
+      return null;
+    }
+    const r = await chatPhotos.fetchLive({ heroineId, hint: req.hint, sceneTag: req.sceneTag || '' });
+    if (!r) return null;
+    let view;
+    if (r.substitute) {
+      const e = mockLivePhoto(getMedia(heroineId), { hint: req.hint, sceneTag: req.sceneTag, mood: req.mood, ctx: unlockContext(save, heroineId, stages), seed: `${heroineId}|live|${req.ts}`, placeholder: heroine.portrait || '' });
+      if (!e) return null;
+      if (e.id) markSeen(save, heroineId, e.id);
+      view = chatMediaView(e, 'live');
+    } else view = chatMediaView({ id: null, url: r.url, kind: 'photo', scene: req.sceneTag || '', mood: req.mood }, 'live');
+    if (!view) return null;
+    recordMedia(hs, [...hs.turns].reverse().find((t) => t.role === 'heroine' && t.ts === req.ts) || null, view);
+    return mediaBeat(view);
   }
 
   /**
@@ -607,5 +682,5 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     return publicChoice(currentPending(hs));
   }
 
-  return { mediaFor, mediaById, ensure, ensureStory, enter, sendTurn, choose, pendingChoice, setIdentity, setIntro, setPlayerNote, checkEndings, stageName, prologueBeats, identityOf, statusOf, playState, behaviourFor, turns: gate };
+  return { mediaFor, mediaById, deliverPhoto, ensure, ensureStory, enter, sendTurn, choose, pendingChoice, setIdentity, setIntro, setPlayerNote, checkEndings, stageName, prologueBeats, identityOf, statusOf, playState, behaviourFor, turns: gate };
 }

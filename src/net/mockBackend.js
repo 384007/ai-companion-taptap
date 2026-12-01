@@ -89,6 +89,12 @@ export function createMockBackend({
       if (!heroineId || !String(text || '').trim()) throw new BackendError('tts: HTTP 400', { status: 400 });
       return { synth: true };
     },
+    /** Mock live photo: no gateway call; the client sends one of her library photos instead. */
+    async fetchChatPhoto({ heroineId, hint } = {}) {
+      await gate('chatPhoto');
+      if (!heroineId || !String(hint || '').trim()) return { ok: false, status: 400, error: 'bad_request' };
+      return { ok: true, substitute: true };
+    },
     async reportAdReward(playerId, placement) {
       await gate('adReward');
       const st = state();

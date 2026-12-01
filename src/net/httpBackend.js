@@ -11,13 +11,17 @@
  *     fetchVoice(heroineId, text): Promise<{ blob, type } | { synth: true }>
  *         // live: POST {llm.baseUrl}/v1/tts -> audio/mpeg blob; mock: { synth: true } = speak it on
  *         // the device (speechSynthesis). Throws BackendError on HTTP errors (400/401/502) and outages.
+ *     fetchChatPhoto({ heroineId, hint, sceneTag }): Promise<{ ok, status, url?, remaining?, error? } | { ok: true, substitute: true }>
+ *         // live: POST {base}/v1/chat-photo; never throws for HTTP statuses (429 daily_cap is a
+ *         // normal answer), throws BackendError(offline) on outages. mock: { substitute: true } =
+ *         // use one of her library photos instead.
  *   }
  *
  * Errors are thrown as BackendError; `offline: true` marks network failures and timeouts.
  */
-import { BackendError, apiUrl, backendHeaders, requestJson, requestBinary, ttsRequest } from './http.js';
+import { BackendError, apiUrl, backendHeaders, requestJson, requestBinary, ttsRequest, chatPhotoRequest } from './http.js';
 
-export function createHttpBackend({ baseUrl, token = '', getPlayerId, fetchImpl = globalThis.fetch?.bind(globalThis), timeoutMs = 6000, ttsBaseUrl = '', ttsToken = '', ttsTimeoutMs = 15000 }) {
+export function createHttpBackend({ baseUrl, token = '', getPlayerId, fetchImpl = globalThis.fetch?.bind(globalThis), timeoutMs = 6000, ttsBaseUrl = '', ttsToken = '', ttsTimeoutMs = 15000, photoTimeoutMs = 30000 }) {
   if (!baseUrl) throw new Error('http backend: baseUrl missing (set backend.baseUrl or llm.baseUrl in config)');
   const headers = () => backendHeaders({ playerId: getPlayerId?.(), token });
   const savePath = (playerId) => `v1/saves/${encodeURIComponent(playerId)}`;
@@ -63,6 +67,19 @@ export function createHttpBackend({ baseUrl, token = '', getPlayerId, fetchImpl 
       if (!res.ok) throw new BackendError(`tts: HTTP ${res.status}`, { status: res.status });
       if (!res.blob || (res.type && !/^audio\//.test(res.type))) throw new BackendError('tts: not audio', { status: res.status });
       return { blob: res.blob, type: res.type || 'audio/mpeg' };
+    },
+    /**
+     * POST {base}/v1/chat-photo { heroineId, hint, sceneTag } -> 200 { url, remaining }.
+     * 429 { error: 'daily_cap' } and every other status come back as { ok: false, status, error }.
+     */
+    async fetchChatPhoto({ heroineId, hint, sceneTag = '' }) {
+      const req = chatPhotoRequest({ baseUrl, token, playerId: getPlayerId?.(), heroineId, hint, sceneTag });
+      const res = await requestJson(fetchImpl, req.url, { method: req.method, headers: req.headers, body: req.body, timeoutMs: photoTimeoutMs });
+      const error = typeof res.json?.error === 'string' ? res.json.error : '';
+      if (res.status !== 200) return { ok: false, status: res.status, error: error || `http_${res.status}` };
+      const url = res.json?.url;
+      if (typeof url !== 'string' || !/^https:\/\/\S+$/i.test(url)) return { ok: false, status: 200, error: 'no_url' };
+      return { ok: true, status: 200, url, remaining: Number.isInteger(res.json?.remaining) ? res.json.remaining : null };
     },
     async reportAdReward(playerId, placement) {
       const res = await call('POST', `v1/wallet/${encodeURIComponent(playerId)}/ad-reward`, { body: { placement, at: Date.now() } });

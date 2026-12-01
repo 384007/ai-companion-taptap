@@ -550,3 +550,15 @@ img, video { -webkit-touch-callout: none; -webkit-user-drag: none; user-select: 
 @keyframes vbar { 0%, 100% { height: 4px; } 50% { height: 12px; } }
 @keyframes vpulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
 .dialog:has(.voice-btn:not(.unavailable)) { padding-bottom: 34px; }
+
+/* in-chat photo / video messages (supplement 5): rounded media bubble, no badge, no save-image */
+.dialog .text.media { display: flex; align-items: flex-start; min-height: 88px; }
+.chat-media { position: relative; display: block; width: 168px; aspect-ratio: 3 / 4; padding: 0; border: 1px solid var(--glass-border); border-radius: 16px; overflow: hidden; background: #000; cursor: zoom-in; -webkit-tap-highlight-color: transparent; box-shadow: 0 8px 22px rgba(0,0,0,.35); }
+.chat-media.compact { width: 112px; margin-top: 6px; border-radius: 12px; }
+.chat-media .cm-bg { position: absolute; inset: 0; background-size: cover; }
+.chat-media .cm-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.chat-media .cm-img.hide { display: none; }
+.chat-media .cm-play { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff; background: rgba(0,0,0,.45); }
+.chat-media .cm-play .ico { width: 20px; height: 20px; }
+.chat-media.video { cursor: pointer; }
+.media-viewer img { -webkit-touch-callout: none; user-select: none; }

@@ -48,6 +48,7 @@ const DEFAULTS = {
    *   PUT  {baseUrl}/v1/saves/{playerId}    <- full versioned save
    *   POST {baseUrl}/v1/wallet/{playerId}/ad-reward  (optional; 404 is tolerated)
    *   POST {llm.baseUrl}/v1/tts             <- { heroineId, text } -> audio/mpeg (voice messages)
+   *   POST {baseUrl}/v1/chat-photo          <- { heroineId, hint, sceneTag } -> { url, remaining } (live photos)
    * Every request carries the header X-Player-Id.
    */
   backend: {
@@ -130,6 +131,23 @@ const DEFAULTS = {
     timeoutMs: 15000, // per synthesis request
     lang: 'zh-CN', // speechSynthesis voice language (mock mode)
     speechRate: 1.05,
+  },
+
+  /**
+   * In-chat photo / video messages (supplement 5). The chat reply may carry
+   *   "photo": { "source": "library" | "live", "hint": "<short English phrase>" }
+   * library: a photo from her media library (scene tag from the hint + mood + unlock rules);
+   * live:    POST {gateway}/v1/chat-photo { heroineId, hint, sceneTag } -> { url, remaining }
+   *          (429 { error: 'daily_cap' } = no more live photos today). Every failure: no photo.
+   * Mock backend: a live request is answered with one of her library photos (or her portrait).
+   */
+  chatMedia: {
+    enabled: true,
+    photoChip: '让她发张照片', // suggestion chip; sent as an ordinary player turn
+    chipMinTurns: 3, // first turn (per thread) the chip may appear on
+    chipEvery: 5, // ...then every N turns, and not within N turns of her last photo
+    hintMaxChars: 80,
+    liveTimeoutMs: 30000, // image generation is slow; the conversation never waits for it
   },
 
   /** Consequence and tension (story mode). The engine, not the LLM, owns these rules. */

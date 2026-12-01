@@ -171,6 +171,32 @@ export function getScene(tag) {
   return SCENES[tag] ? { tag, image: sceneImage(tag), ...SCENES[tag] } : { tag: DEFAULT_SCENE, image: sceneImage(DEFAULT_SCENE), ...SCENES[DEFAULT_SCENE] };
 }
 
+/**
+ * English keywords per scene tag, for the short English `hint` of in-chat photo requests
+ * (story/chatMedia.js). The words of the tag itself always count too.
+ */
+export const SCENE_HINT_WORDS = {
+  hk_rooftop: ['rooftop', 'roof', 'party', 'hong', 'kong', 'harbour', 'harbor', 'skyline'],
+  old_library: ['library', 'book', 'bookshelf', 'reading', 'study', 'mansion'],
+  golf_range: ['golf', 'range', 'swing', 'course', 'club', 'green'],
+  golf_dusk: ['golf', 'dusk', 'sunset', 'evening', 'green'],
+  bar_night: ['bar', 'cocktail', 'drink', 'pub', 'wine'],
+  mall_arcade: ['mall', 'arcade', 'shopping', 'shop', 'game'],
+  gallery_night: ['gallery', 'art', 'exhibition', 'museum', 'painting'],
+  lujiazui_dusk: ['lujiazui', 'shanghai', 'bund', 'dusk', 'skyline', 'tower'],
+  flower_cafe: ['flower', 'cafe', 'coffee', 'florist', 'bouquet', 'tea'],
+  hotel_lobby: ['hotel', 'lobby'],
+  photo_studio: ['studio', 'photoshoot', 'shoot', 'camera', 'model'],
+  city_night: ['city', 'night', 'street', 'neon', 'lights'],
+  rain_street: ['rain', 'rainy', 'umbrella', 'street', 'wet'],
+  restaurant: ['restaurant', 'dinner', 'lunch', 'food', 'meal', 'table'],
+  seaside: ['sea', 'seaside', 'beach', 'ocean', 'shore', 'waves'],
+  park_day: ['park', 'garden', 'picnic', 'lake', 'trees', 'walk'],
+  office_night: ['office', 'desk', 'work', 'overtime', 'meeting'],
+  car_night: ['car', 'drive', 'driving', 'road'],
+  home_evening: ['home', 'sofa', 'couch', 'living', 'room', 'kitchen', 'bed', 'apartment'],
+};
+
 /** First scene whose keyword appears in text, limited to `allowed` tags. */
 export function sceneFromText(text, allowed = Object.keys(SCENES)) {
   for (const tag of allowed) {

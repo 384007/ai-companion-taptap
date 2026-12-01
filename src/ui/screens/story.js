@@ -21,6 +21,8 @@ import { RARITY_LABEL } from '../../story/endings.js';
 import { stageInfo } from '../../story/affection.js';
 import { MAX_INPUT_CHARS } from '../../story/engine.js';
 import { EV } from '../../core/eventBus.js';
+import { openMediaViewer } from '../components/mediaViewer.js';
+import { createMediaBubble } from '../components/mediaMessage.js';
 
 export function storyScreen(ctx, { id, storyId }) {
   const { cfg, save, engine, turns } = ctx;
@@ -34,7 +36,9 @@ export function storyScreen(ctx, { id, storyId }) {
   const stage = createStage(heroine, { sceneTag: hs.lastSceneTag, particles: s.particles, ambient: s.ambientMotion });
   // voice messages（语音条）on heroine lines; hidden entirely when there is no playback path
   const voice = ctx.voice?.service.available ? createDialogVoice({ player: ctx.voice.player, service: ctx.voice.service, heroineId: id, autoplay: () => voiceAutoplayOn(s), cps: cfg.voice?.charsPerSecond }) : null;
-  const dialog = createDialogBox({ aiLabel: cfg.compliance.aiLabel, voice });
+  // in-chat photo / video messages open in the shared media viewer (no badge, no download)
+  const openChatMedia = (entry) => openMediaViewer(entry, { caption: heroine.name, title: entry.kind === 'video' ? '视 频' : '照 片' });
+  const dialog = createDialogBox({ aiLabel: cfg.compliance.aiLabel, voice, onOpenMedia: openChatMedia });
   const goBack = () => (story ? ctx.nav('storyDetail', { storyId: story.id }, { dir: 'back' }) : ctx.nav('profile', { id }, { dir: 'back' }));
 
   // --- top bar
@@ -78,6 +82,27 @@ export function storyScreen(ctx, { id, storyId }) {
   const root = el('div', { class: `story${s.ambientMotion ? ' alive' : ''}` }, stage.root, topbar, hud, el('div', { class: 'spacer' }), dialog.root, choicePanel.root, chips.root, inputbar);
 
   let busy = true;
+  let left = false;
+  // live photos arrive after the reply, like a chat message; shown as soon as the screen is idle
+  const mediaQueue = [];
+  function awaitLivePhoto(req) {
+    if (!req) return;
+    engine
+      .deliverPhoto(save, id, req)
+      .then((beat) => {
+        if (!beat || left) return;
+        ctx.persist();
+        mediaQueue.push(beat);
+        drainMedia();
+      })
+      .catch(() => {});
+  }
+  async function drainMedia() {
+    if (busy || left || choicePanel.open || !mediaQueue.length) return;
+    lock(true);
+    await play(mediaQueue.splice(0));
+    lock(false);
+  }
   const msPerChar = () => cfg.ui.textSpeeds[s.textSpeed] ?? cfg.ui.textSpeeds.normal;
   const balanceText = () => {
     const b = turns.balance(save);
@@ -212,14 +237,16 @@ export function storyScreen(ctx, { id, storyId }) {
       return lock(false);
     }
     ctx.persist();
+    awaitLivePhoto(res.photoRequest);
     if (res.affection) refreshHud(before);
     else refreshHud();
     await play(res.beats, { sceneTag: res.sceneTag, moodTag: res.moodTag, status: res.status, media: res.media });
     await handleOutcome(res);
     chips.set(res.suggestions);
     lock(false);
-    const left = engine.pendingChoice(save, id, opts); // fresh: handleOutcome may already have answered it
-    if (left) offerChoice(left);
+    const pendingLeft = engine.pendingChoice(save, id, opts); // fresh: handleOutcome may already have answered it
+    if (pendingLeft) offerChoice(pendingLeft);
+    else drainMedia();
   }
 
   /**
@@ -306,8 +333,9 @@ export function storyScreen(ctx, { id, storyId }) {
     await play(r.beats);
     await handleOutcome(r); // may offer nested choices (e.g. a choice that crosses another stage)
     lock(false);
-    const left = engine.pendingChoice(save, id, opts);
-    if (left) await offerChoice(left);
+    const pendingLeft = engine.pendingChoice(save, id, opts);
+    if (pendingLeft) await offerChoice(pendingLeft);
+    else drainMedia();
   }
 
   function waitTapOnDialog() {
@@ -381,7 +409,7 @@ export function storyScreen(ctx, { id, storyId }) {
       ? hs.turns.map((t) =>
           t.role === 'player'
             ? el('div', { class: 'log-item player' }, el('div', { class: 'who', text: '你' }), el('div', { text: t.text }))
-            : el('div', { class: 'log-item' }, el('div', { class: 'who', text: heroine.name }), t.status ? el('div', { class: 'log-status', text: t.status }) : null, t.narration ? el('div', { class: 'nar', text: t.narration }) : null, ...(t.dialogue || []).map((d) => el('div', { text: d.who && d.who !== heroine.name ? `${d.who}：${d.text}` : d.text }))),
+            : el('div', { class: 'log-item' }, el('div', { class: 'who', text: heroine.name }), t.status ? el('div', { class: 'log-status', text: t.status }) : null, t.narration ? el('div', { class: 'nar', text: t.narration }) : null, ...(t.dialogue || []).map((d) => el('div', { text: d.who && d.who !== heroine.name ? `${d.who}：${d.text}` : d.text })), ...(t.media || []).filter((m) => m?.url).map((m) => createMediaBubble(m, { compact: true, onOpen: openChatMedia }))),
         )
       : [el('div', { class: 'faint', style: { textAlign: 'center', padding: '30px 0' }, text: '还没有对话记录' })];
     const list = el('div', { class: 'scroll' }, items);
@@ -423,6 +451,8 @@ export function storyScreen(ctx, { id, storyId }) {
       if (intro.pending) offerChoice(intro.pending);
     },
     onLeave() {
+      left = true;
+      mediaQueue.length = 0;
       dialog.clearVoice(); // leaving the story / chat screen stops playback
       ctx.voice?.player.stop();
       stage.destroy();

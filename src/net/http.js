@@ -128,3 +128,17 @@ export async function requestBinary(fetchImpl, url, { method = 'GET', headers = 
     clearTimeout(timer);
   }
 }
+
+/**
+ * POST {gateway}/v1/chat-photo request (live in-chat photos). Gateway auth (Bearer token) +
+ * X-Player-Id. Body: { heroineId, hint, sceneTag } (sceneTag '' when unknown). Pure: returns
+ * { url, method, headers, body } with `body` as an object (requestJson serializes it).
+ */
+export function chatPhotoRequest({ baseUrl, token, playerId, heroineId, hint, sceneTag = '' }) {
+  return {
+    url: apiUrl(baseUrl, 'v1/chat-photo'),
+    method: 'POST',
+    headers: backendHeaders({ playerId, token }),
+    body: { heroineId: String(heroineId), hint: String(hint), sceneTag: String(sceneTag || '') },
+  };
+}

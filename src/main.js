@@ -31,6 +31,7 @@ import { createSessionTimer } from './compliance/sessionTimer.js';
 import { HEROINES } from './data/heroines/index.js';
 import { STORIES } from './data/stories/index.js';
 import { createVoiceService } from './voice/service.js';
+import { createChatPhotoService } from './net/chatPhotos.js';
 import { createVoicePlayer } from './voice/player.js';
 import { createApp } from './ui/app.js';
 import { initOverlays, modal } from './ui/components/overlays.js';
@@ -86,7 +87,9 @@ const llm = createLLM(cfg, {
   headers: () => auth.headers(),
   onMeta: ({ turnsRemaining }) => turns.noteServerBalance(turnsRemaining),
 });
-const engine = createStoryEngine({ cfg, llm, wallet, turns, filters: createFilters(cfg.compliance), getHeroine: registry.getHeroine, getStory: registry.getStory, getMedia: media.get });
+// in-chat live photos: same backend adapter (live: POST {gateway}/v1/chat-photo, mock: a library photo)
+const chatPhotos = createChatPhotoService({ backend, enabled: cfg.chatMedia?.enabled !== false });
+const engine = createStoryEngine({ cfg, llm, wallet, turns, filters: createFilters(cfg.compliance), getHeroine: registry.getHeroine, getStory: registry.getStory, getMedia: media.get, chatPhotos });
 // voice messages: same backend adapter (live: POST {llm.baseUrl}/v1/tts, mock: speechSynthesis)
 const voiceService = createVoiceService({ backend, cfg });
 const voice = { service: voiceService, player: createVoicePlayer({ service: voiceService }) };
@@ -135,6 +138,7 @@ const ctx = {
   registry,
   media,
   voice,
+  chatPhotos,
   backend,
   auth,
   playerId,

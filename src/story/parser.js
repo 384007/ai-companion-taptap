@@ -1,6 +1,7 @@
 /**
  * Defensive structured-response parser.
- * Expected: { narration, dialogue:[{who,text}], affectionDelta, sceneTag, moodTag, episodeSummary?, flagsSet?[], suggestions?[] }
+ * Expected: { narration, dialogue:[{who,text}], affectionDelta, sceneTag, moodTag, episodeSummary?, flagsSet?[], suggestions?[],
+ *            photo?:{source:'library'|'live',hint}, video?:{source:'library',hint} }
  *
  * Pipeline: strip code fences -> isolate outer object -> JSON.parse -> string-aware repair -> field regex
  * salvage -> raw text as narration (with "名字：台词" lines lifted into dialogue).
@@ -203,9 +204,30 @@ export function toSuggestions(v) {
   return out;
 }
 
+export const PHOTO_SOURCES = ['library', 'live'];
+export const VIDEO_SOURCES = ['library']; // no video generation: library entries only
+export const MEDIA_HINT_MAX_CHARS = 80;
+
+/**
+ * Optional media request of a reply: { source, hint } or null. Anything malformed is ignored
+ * silently: not an object, unknown source, hint missing / not a string / empty / too long /
+ * not a printable-ASCII (English) phrase.
+ */
+export function toMediaRequest(v, { sources = PHOTO_SOURCES, maxChars = MEDIA_HINT_MAX_CHARS } = {}) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const source = typeof v.source === 'string' ? v.source.trim().toLowerCase() : '';
+  if (!sources.includes(source)) return null;
+  if (typeof v.hint !== 'string') return null;
+  const hint = v.hint.replace(/\s+/g, ' ').trim();
+  if (!hint || hint.length > maxChars || !/^[\x20-\x7E]+$/.test(hint) || !/[a-z]/i.test(hint)) return null;
+  return { source, hint };
+}
+
 /**
  * @returns {{narration:string, dialogue:{who:string,text:string}[], affectionDelta:number, sceneTag:string,
- *            moodTag:string, episodeSummary:string, flagsSet:string[], suggestions:string[], source:'json'|'repaired'|'salvaged'|'text'}}
+ *            moodTag:string, episodeSummary:string, flagsSet:string[], suggestions:string[],
+ *            photo:{source:'library'|'live',hint:string}|null, video:{source:'library',hint:string}|null,
+ *            source:'json'|'repaired'|'salvaged'|'text'}}
  */
 export function parseStoryResponse(raw, { heroineName = '' } = {}) {
   const text = String(raw ?? '');
@@ -230,6 +252,8 @@ export function parseStoryResponse(raw, { heroineName = '' } = {}) {
     episodeSummary: String(obj.episodeSummary ?? '').trim(),
     flagsSet: toFlags(obj.flagsSet ?? obj.flags),
     suggestions: toSuggestions(obj.suggestions ?? obj.replies ?? obj.options),
+    photo: toMediaRequest(obj.photo),
+    video: toMediaRequest(obj.video, { sources: VIDEO_SOURCES }),
     source,
   };
   if (!result.narration && !result.dialogue.length) {

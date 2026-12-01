@@ -38,7 +38,7 @@ export function renderPersona(heroine, { address } = {}) {
     .join('\n');
 }
 
-function directorRules({ heroine, stage, affection, lastScene, scenes }) {
+function directorRules({ heroine, stage, affection, lastScene, scenes, photos = false }) {
   const name = heroine.name;
   return [
     `你同时担任这部恋爱互动故事的“导演”和女主角${name}。玩家会输入对话，或用（括号）描述动作。`,
@@ -51,9 +51,14 @@ function directorRules({ heroine, stage, affection, lastScene, scenes }) {
     'episodeSummary：仅当本集目标已自然达成、适合收尾时，用一句话总结本集；否则为空字符串。',
     'flagsSet：本轮新出现、值得长期记住的事实（如"约好周末看电影"），没有则为空数组。',
     'suggestions：2-3条玩家接下来可能说的话或做的事，第一人称、每条不超过16字，动作用（括号）包住；风格各不相同（例如一条温柔、一条俏皮、一条推进剧情）。',
+    photos
+      ? `photo（可选）：只有玩家想看照片、或剧情里${name}自然想分享时才加，平时不要输出该字段。{"source":"library","hint":"…"} 发一张她已有的照片，hint 用英文场景关键词（如 "flower cafe"）；{"source":"live","hint":"…"} 现拍一张，hint 用不超过10个英文单词描述画面。只能是得体的日常照片；发照片时台词要自然地提到它。`
+      : '',
     '只输出一个JSON对象，不要输出任何其他文字或代码块标记。格式：',
     `{"narration":"…","dialogue":[{"who":"${name}","text":"…"}],"affectionDelta":1,"sceneTag":"${lastScene}","moodTag":"neutral","episodeSummary":"","flagsSet":[],"suggestions":["…","…"]}`,
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 /**
@@ -156,7 +161,7 @@ export function buildTurnMessages({ heroine, hs, input, cfg, stageName, story = 
   const storyText = renderStoryContext(story, identity, heroine);
   const system = {
     role: 'system',
-    content: [GUARDRAILS, directorRules({ heroine, stage: stageName, affection: hs.affection, lastScene: hs.lastSceneTag || scenes[0], scenes }), renderPlayState(play, heroine), renderPersona(heroine, { address: identity?.nickname }), storyText]
+    content: [GUARDRAILS, directorRules({ heroine, stage: stageName, affection: hs.affection, lastScene: hs.lastSceneTag || scenes[0], scenes, photos: cfg.chatMedia?.enabled === true }), renderPlayState(play, heroine), renderPersona(heroine, { address: identity?.nickname }), storyText]
       .filter(Boolean)
       .join('\n\n'),
   };

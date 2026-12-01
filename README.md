@@ -43,7 +43,8 @@ src/
     util.js                 day keys, seeded RNG, hashing, capped lists
   net/                      V2 online layer
     auth.js                 AuthProvider interface, anonymous UUID provider, TapTap login stub
-    http.js                 URL join, headers (X-Player-Id, Bearer token), fetch with timeout, /v1/tts request builder
+    http.js                 URL join, headers (X-Player-Id, Bearer token), fetch with timeout, /v1/tts + /v1/chat-photo request builders
+    chatPhotos.js           live in-chat photos: backend.fetchChatPhoto, daily cap, silent degradation
     httpBackend.js          Backend INTERFACE + live adapter (registry, saves, ad reward, media, voice)
     mockBackend.js          mock adapter, same interface ("cloud" kept in local storage)
     backend.js              createBackend(cfg): live or mock from config
@@ -72,6 +73,7 @@ src/
     mood.js                 per-session mood roll, surprise events
     completion.js           per-story completion %, "cleared"
     media.js                per-heroine media library: entries, unlock rules, scene/mood selection, lazy loader
+    chatMedia.js            in-chat photo / video messages: hint -> scene matching, mock live substitute, photo chip
     shelf.js                shelf grouping / filtering by heroine, season labels
     identity.js             nickname/role validation, defaults, {{nickname}}/{{role}} templating
     progress.js             shelf/profile progress summaries
@@ -215,6 +217,7 @@ All paths are relative to the gateway base URL; a trailing `/v1` on the base is 
 | `POST /v1/chat/completions` | OpenAI-compatible body (unchanged from V1) | `200 { choices:[{message:{content}}] }`, optional header `X-Turns-Remaining: <n>` | **Turns exhausted:** any non-2xx (402 recommended), or a 200 without `choices`, with `{"error":{"code":"turns_exhausted","message":"…","balance":0,"resetAt":"…","adsLeft":3}}`. `{"error":"turns_exhausted"}` is accepted too |
 | `GET /v1/heroines/{id}/media` | — | `200 { photos: [entry…], videos: [entry…] }` | `404/405/501` = none beyond the registry's `photos`/`videos`; network error = retried next time. **Client-side proposal, not part of the owner's contract** |
 | `POST {llm.baseUrl}/v1/tts` | `{ heroineId, text }` (text ≤ 300 chars), chat auth | `200 audio/mpeg` (MP3, 24 kHz mono) | `400` empty text, `401` unauthorized, `502` synthesis failed, network error: that line shows no voice for the session. See "Voice messages" |
+| `POST /v1/chat-photo` | `{ heroineId, hint, sceneTag }` (`sceneTag` may be `""`), gateway auth | `200 { url: "<absolute https jpg URL>", remaining: <int> }` | `429 { error: "daily_cap" }`: no live photo requests until the next local day. Any other status, a null / non-https URL, bad JSON or a network error: no photo, silently. See "Photo and video messages" |
 | `POST /v1/wallet/{playerId}/ad-reward` | `{ placement, at }` | `200 { balance? }` | `404/405/501` = not implemented; the client tolerates it. **This endpoint is a client-side proposal, not part of the owner's contract** |
 
 Registry merge (`story/registry.js`):
@@ -260,6 +263,22 @@ Voice-worthy lines render a WeChat-style bubble: speaker icon, bars that animate
 **Autoplay setting.** Settings → 语音 → 「语音自动播放」 (`save.settings.voiceAutoplay`), default OFF and persisted with the other settings. When it is ON, voice-worthy lines play as they appear, but only after the player's first pointer or key interaction with the page, as browser autoplay policy requires. Saves from before this setting read as OFF.
 
 **AI declaration.** Voice is AI-generated content, so `compliance.storeDeclaration` (which becomes the manifest's `aiContentDeclaration` and `STORE_AI_DECLARATION.txt`) and `compliance.aiDisclaimer` (splash, story menu, settings) now name 语音 alongside 对话、剧情与图像. The presentation rules are unchanged: one small corner line on the chat/story page, the first-open notice, and no marks on media.
+
+## Photo and video messages（图片 / 视频消息）
+
+Supplement 5. Code: `story/chatMedia.js` (rules), `net/chatPhotos.js` (live service), `ui/components/mediaMessage.js` + `mediaViewer.js` (UI); config: `chatMedia` in `config.js`.
+
+**Reply protocol.** A chat reply may carry an optional `"photo": { "source": "library" | "live", "hint": "<short English phrase>" }`, and `"video": { "source": "library", "hint": "…" }`. The parser (`toMediaRequest`) drops anything malformed without a trace: a non-object, an unknown source, a missing, empty, non-string or over-80-char hint, or a hint that is not printable ASCII. The system prompt documents the `photo` field. `video` is not advertised yet because libraries ship no videos.
+
+**Library photos.** The hint's English words pick scene tags (the tag's own words plus `SCENE_HINT_WORDS` in `data/scenes.js`). Then the supplement-3 `pickSceneMedia` runs unchanged on those tags: scene tag, mood preferred, unlock rules applied. No match means no photo. A sent photo is recorded on the heroine's turn (`turn.media[]`) and collects `gallery` entries like a scene photo does.
+
+**Live photos.** The turn returns `photoRequest` and the text plays first. The story screen calls `engine.deliverPhoto`, which goes through `backend.fetchChatPhoto` to `POST {gateway}/v1/chat-photo`, using the same base URL and Bearer token as the other gateway calls plus `X-Player-Id`. When the photo arrives it shows up as her next message as soon as the screen is idle. A `429 daily_cap`, or a success with `remaining: 0`, stops live requests for the rest of the local day. Every failure is silent.
+
+**Mock mode.** The mock backend answers `{ substitute: true }`. The engine then sends a library photo for the hint, else one for the current scene, else any available photo of hers, else her portrait (the existing placeholder). No gateway call is made. The mock responder answers photo intent (照片 / 自拍 / 发张 / photo / selfie …) with a `live` photo field.
+
+**Suggestion chip.** 「让她发张照片」 (`chatMedia.photoChip`) is added to a set of 2-3 model suggestions from turn 3, then every 5 turns. It is skipped within 5 turns of her last photo and right after the player asked for one. Tapping it sends the text as an ordinary turn, which spends a turn.
+
+**Rendering.** A `photo` or `video` beat shows a rounded media bubble in the dialog box under her nameplate, and a compact one in 对话记录. Tapping the bubble opens the media viewer and does not advance the dialog. Videos show their poster with a play mark and play in a plain player with the same settings as the media library (`controlslist="nodownload noremoteplayback"`, `disablepictureinpicture`). There is no badge on media and no download or export entry, and the image takes no long-press. The page-level AI label is unchanged.
 
 ## Story mode
 
@@ -372,6 +391,7 @@ The current schema is v4 (`core/schema.js`). v3 → v4 adds `updatedAt` (derived
 - gameplay loop: shipped data coverage, stage behaviour switching, stage up/down/regained, heart-event blocking choice + flag persistence + callbacks, character-mode V1 heart events, episode goal completion + S/A/B rating, stalling into the mend episode and back, choice points, cold-period trigger/scaling/recovery, tension scenes, mood roll + greeting bonus, surprises, check-in streaks, SSR ending after the final heart choice, per-story completion (`gameplay.test.mjs`)
 - media library: a 137-entry fixture for one heroine, validation, dedupe, lazy loading (one fetch, cached, offline retry), HTTP and mock endpoints, every unlock kind, scene-tag + mood selection and portrait fallback, engine replies / heart-event ids / greeting video, mock sample libraries, bundle ships only portrait + avatar; shelf grouping and filtering with 7 stories for one heroine, season labels (`media.test.mjs`)
 - voice messages: spoken-text extraction (quotes, fallback, headers/markdown, 300 cap, empty), `/v1/tts` request builder and live adapter, silent degradation (502/401/non-audio/network/offline), session cache, autoplay setting default + persistence, engine voice flags (prologue, opening, greeting, heart event, first reply after stage-up), single playback + pause/resume + metadata duration, speechSynthesis path, voice UI bubble vs corner button and the autoplay gate, AI declaration wording (`voice.test.mjs`)
+- photo / video messages: `photo` / `video` field parsing (valid, malformed ignored), hint -> scene matching with mood and unlock rules, `/v1/chat-photo` request + live adapter, silent degradation (429/500/404/null or http URL/bad JSON/network), daily cap and next-day reset, mock-mode substitution + portrait placeholder, the 「让她发张照片」 chip schedule and turn routing, video beats, bubble / player / dialog rendering with no download / PiP / badge (`chatMedia.test.mjs`)
 - multi-intro schema and registry validation, intro selection, preview = played beats, second-person synopses, status header clock/weather, player-note cleaning and per-turn injection, ending conditions and periodic checks, memory panel (`supplement.test.mjs`)
 
 ## Known limits of V2.0
@@ -381,5 +401,6 @@ The current schema is v4 (`core/schema.js`). v3 → v4 adds `updatedAt` (derived
 - TapTap login is an interface stub. Until it ships, the anonymous id lives on one device, so clearing site data starts a new player.
 - The ad-reward endpoint is a client proposal; the server owner needs to implement or reject it.
 - Remote heroines can only use scene tags bundled in `data/scenes.js`.
-- Browser calls to the gateway are cross-origin; the gateway must allow `X-Player-Id`, `Authorization` and `Content-Type` in CORS and answer `OPTIONS` (this includes `POST /v1/tts`).
+- Browser calls to the gateway are cross-origin; the gateway must allow `X-Player-Id`, `Authorization` and `Content-Type` in CORS and answer `OPTIONS` (this includes `POST /v1/tts` and `POST /v1/chat-photo`).
+- Chat photos: the live daily cap is remembered per session (in memory), so a reload costs at most one capped request. Video messages have a rendering and data path only; nothing generates videos.
 - Voice: object URLs for fetched MP3s are kept for the session and never revoked (small, cache-backed). `speechSynthesis` pause/resume is unreliable on some Android WebViews, so in mock mode a pause tap may not take effect. The voice UI has not been checked on a real TapTap device.

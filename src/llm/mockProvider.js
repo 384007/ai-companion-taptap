@@ -7,6 +7,7 @@
 import { hashStr, seededRandom, pick, truncate } from '../core/util.js';
 import { sceneFromText } from '../data/scenes.js';
 import { allowedScenes } from '../story/promptBuilder.js';
+import { wantsPhoto } from '../story/chatMedia.js';
 
 const COMPLIMENT = ['漂亮', '好看', '可爱', '厉害', '喜欢你', '美', '温柔', '优秀', '棒'];
 const ACTION_HINT = /^[（(*].*[)）*]?$|递|握|牵|拉|抱|靠近|看着|摸|拍/;
@@ -82,6 +83,12 @@ function turnReply(meta) {
   const body = { narration, dialogue, affectionDelta: d.delta, sceneTag, moodTag: d.mood, episodeSummary: '', flagsSet };
   // about 1 in 8 replies omits suggestions, like a real model sometimes does — exercises the fallback
   if (rnd() >= 0.125) body.suggestions = mockSuggestions({ heroine, mood: d.mood, input, rnd, identity });
+  // the player asked for a photo (typed, or the「让她发张照片」chip): answer with a live photo request
+  // (no extra rnd draws, so every other reply stays exactly as before)
+  if (wantsPhoto(input) && !cold) {
+    body.photo = { source: 'live', hint: `selfie at the ${String(sceneTag).replace(/_/g, ' ')}` };
+    body.dialogue = [...dialogue, { who: heroine.name, text: '给你，刚拍的。' }];
+  }
   const json = JSON.stringify(body);
   // occasionally wrap in a code fence, like real models do — exercises the defensive parser
   return rnd() < 0.2 ? '```json\n' + json + '\n```' : json;

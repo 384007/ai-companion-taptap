@@ -8,7 +8,7 @@ export function createBackend(cfg, { getPlayerId, fetchImpl, storage, mediaFor }
   if (resolveBackendMode(cfg) === 'live') {
     const token = b.token || cfg.llm.apiKey || '';
     // voice: POST {llm.baseUrl}/v1/tts with the chat auth (llm.apiKey), falling back to the backend's
-    return createHttpBackend({ baseUrl: backendBaseUrl(cfg), token, getPlayerId, fetchImpl, timeoutMs: b.timeoutMs, ttsBaseUrl: cfg.llm.baseUrl || backendBaseUrl(cfg), ttsToken: cfg.llm.apiKey || token, ttsTimeoutMs: cfg.voice?.timeoutMs });
+    return createHttpBackend({ baseUrl: backendBaseUrl(cfg), token, getPlayerId, fetchImpl, timeoutMs: b.timeoutMs, ttsBaseUrl: cfg.llm.baseUrl || backendBaseUrl(cfg), ttsToken: cfg.llm.apiKey || token, ttsTimeoutMs: cfg.voice?.timeoutMs, photoTimeoutMs: cfg.chatMedia?.liveTimeoutMs });
   }
   return createMockBackend({ storage, key: b.mockServerKey, latencyMs: b.mockLatencyMs, mediaFor });
 }

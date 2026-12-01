@@ -3,11 +3,16 @@
  * Tap while typing -> complete the line; tap when complete -> next beat.
  * Optional `voice` adapter (story / chat screen, see components/voiceBar.js): attach(beat, heroine)
  * returns the voice control for a heroine line (or null); detach() stops it when the box moves on.
+ * Photo / video beats (`{ type: 'photo'|'video', who, entry }`) show a rounded media bubble in place
+ * of the text; tapping the bubble calls `onOpenMedia(entry)` (the media viewer).
  */
 import { el, icon } from '../dom.js';
 import { typewrite } from './typewriter.js';
+import { createMediaBubble } from './mediaMessage.js';
 
-export function createDialogBox({ aiLabel, voice = null }) {
+export const isMediaBeat = (b) => (b?.type === 'photo' || b?.type === 'video') && Boolean(b.entry?.url);
+
+export function createDialogBox({ aiLabel, voice = null, onOpenMedia = null }) {
   const nameplate = el('div', { class: 'nameplate hide' });
   const text = el('div', { class: 'text narration' });
   const next = el('div', { class: 'next' }, icon('next'));
@@ -35,8 +40,21 @@ export function createDialogBox({ aiLabel, voice = null }) {
     voiceSlot.replaceChildren();
   }
 
+  function showMedia(beat, heroine) {
+    tw = null;
+    const who = !beat.who || beat.who === '@heroine' ? heroine.name : beat.who;
+    nameplate.textContent = who;
+    nameplate.classList.remove('hide');
+    nameplate.classList.toggle('other', who !== heroine.name);
+    text.className = 'text media';
+    text.replaceChildren(createMediaBubble(beat.entry, { onOpen: onOpenMedia }));
+    next.classList.add('show');
+    return Promise.resolve();
+  }
+
   function show(beat, heroine, msPerChar) {
     clearVoice();
+    if (isMediaBeat(beat)) return showMedia(beat, heroine);
     const isLine = beat.type === 'line';
     const who = beat.who === '@heroine' ? heroine.name : beat.who;
     nameplate.textContent = isLine ? who : '';
@@ -71,10 +89,11 @@ export function createDialogBox({ aiLabel, voice = null }) {
      */
     async play(beats, heroine, { msPerChar = 38, holdLast = false, onBeat } = {}) {
       let lastText = -1;
-      beats.forEach((b, i) => b.type !== 'scene' && (lastText = i));
+      const shown = (b) => b.type !== 'scene' && (!['photo', 'video'].includes(b.type) || isMediaBeat(b));
+      beats.forEach((b, i) => shown(b) && (lastText = i));
       for (let i = 0; i < beats.length; i++) {
         onBeat?.(beats[i], i);
-        if (beats[i].type === 'scene') continue;
+        if (!shown(beats[i])) continue;
         await show(beats[i], heroine, msPerChar);
         const last = i === lastText;
         if (last && holdLast) {
