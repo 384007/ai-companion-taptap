@@ -18,7 +18,7 @@ export function createDefaultSave(now = Date.now()) {
     version: SAVE_VERSION,
     createdAt: now,
     updatedAt: 0, // 0 = never mutated on this device, so any cloud save wins on first launch
-    settings: { textSpeed: 'normal', particles: true, ambientMotion: true },
+    settings: { textSpeed: 'normal', particles: true, ambientMotion: true, voiceAutoplay: false },
     wallet: { free: 0, bonus: 0, lastGrantDay: '', adsDay: '', adsToday: 0, firstEverGranted: false },
     lastHeroineId: '',
     lastStoryId: '',

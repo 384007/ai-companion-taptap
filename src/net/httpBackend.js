@@ -8,13 +8,16 @@
  *     putSave(playerId, save, { keepalive? }): Promise<{ ok: true, updatedAt? }>
  *     reportAdReward(playerId, placement): Promise<{ ok, balance?, unsupported? }>
  *     fetchMedia(heroineId): Promise<{ photos[], videos[] } | null>   // null = no endpoint / none
+ *     fetchVoice(heroineId, text): Promise<{ blob, type } | { synth: true }>
+ *         // live: POST {llm.baseUrl}/v1/tts -> audio/mpeg blob; mock: { synth: true } = speak it on
+ *         // the device (speechSynthesis). Throws BackendError on HTTP errors (400/401/502) and outages.
  *   }
  *
  * Errors are thrown as BackendError; `offline: true` marks network failures and timeouts.
  */
-import { BackendError, apiUrl, backendHeaders, requestJson } from './http.js';
+import { BackendError, apiUrl, backendHeaders, requestJson, requestBinary, ttsRequest } from './http.js';
 
-export function createHttpBackend({ baseUrl, token = '', getPlayerId, fetchImpl = globalThis.fetch?.bind(globalThis), timeoutMs = 6000 }) {
+export function createHttpBackend({ baseUrl, token = '', getPlayerId, fetchImpl = globalThis.fetch?.bind(globalThis), timeoutMs = 6000, ttsBaseUrl = '', ttsToken = '', ttsTimeoutMs = 15000 }) {
   if (!baseUrl) throw new Error('http backend: baseUrl missing (set backend.baseUrl or llm.baseUrl in config)');
   const headers = () => backendHeaders({ playerId: getPlayerId?.(), token });
   const savePath = (playerId) => `v1/saves/${encodeURIComponent(playerId)}`;
@@ -52,6 +55,14 @@ export function createHttpBackend({ baseUrl, token = '', getPlayerId, fetchImpl 
       if (!res.ok) throw fail('media', res);
       const v = res.json;
       return v && typeof v === 'object' && (Array.isArray(v.photos) || Array.isArray(v.videos)) ? v : null;
+    },
+    /** POST {llm.baseUrl}/v1/tts { heroineId, text } -> MP3 blob. Voice assignment is server-side. */
+    async fetchVoice(heroineId, text) {
+      const req = ttsRequest({ baseUrl: ttsBaseUrl || baseUrl, token: ttsToken || token, playerId: getPlayerId?.(), heroineId, text });
+      const res = await requestBinary(fetchImpl, req.url, { method: req.method, headers: req.headers, body: req.body, timeoutMs: ttsTimeoutMs });
+      if (!res.ok) throw new BackendError(`tts: HTTP ${res.status}`, { status: res.status });
+      if (!res.blob || (res.type && !/^audio\//.test(res.type))) throw new BackendError('tts: not audio', { status: res.status });
+      return { blob: res.blob, type: res.type || 'audio/mpeg' };
     },
     async reportAdReward(playerId, placement) {
       const res = await call('POST', `v1/wallet/${encodeURIComponent(playerId)}/ad-reward`, { body: { placement, at: Date.now() } });

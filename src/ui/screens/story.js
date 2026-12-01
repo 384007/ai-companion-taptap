@@ -10,6 +10,8 @@
 import { el, icon, wait } from '../dom.js';
 import { createStage } from '../components/stage.js';
 import { createDialogBox } from '../components/beatPlayer.js';
+import { createDialogVoice } from '../components/voiceBar.js';
+import { voiceAutoplayOn } from '../../voice/service.js';
 import { createSuggestionChips } from '../components/suggestions.js';
 import { createChoicePanel } from '../components/choicePanel.js';
 import { toast, modal, sheet, celebrate, episodeCard, endingCard } from '../components/overlays.js';
@@ -30,7 +32,9 @@ export function storyScreen(ctx, { id, storyId }) {
   const s = save.settings;
 
   const stage = createStage(heroine, { sceneTag: hs.lastSceneTag, particles: s.particles, ambient: s.ambientMotion });
-  const dialog = createDialogBox({ aiLabel: cfg.compliance.aiLabel });
+  // voice messages（语音条）on heroine lines; hidden entirely when there is no playback path
+  const voice = ctx.voice?.service.available ? createDialogVoice({ player: ctx.voice.player, service: ctx.voice.service, heroineId: id, autoplay: () => voiceAutoplayOn(s), cps: cfg.voice?.charsPerSecond }) : null;
+  const dialog = createDialogBox({ aiLabel: cfg.compliance.aiLabel, voice });
   const goBack = () => (story ? ctx.nav('storyDetail', { storyId: story.id }, { dir: 'back' }) : ctx.nav('profile', { id }, { dir: 'back' }));
 
   // --- top bar
@@ -419,6 +423,8 @@ export function storyScreen(ctx, { id, storyId }) {
       if (intro.pending) offerChoice(intro.pending);
     },
     onLeave() {
+      dialog.clearVoice(); // leaving the story / chat screen stops playback
+      ctx.voice?.player.stop();
       stage.destroy();
     },
   };

@@ -6,7 +6,9 @@ import { createMockBackend } from './mockBackend.js';
 export function createBackend(cfg, { getPlayerId, fetchImpl, storage, mediaFor } = {}) {
   const b = cfg.backend;
   if (resolveBackendMode(cfg) === 'live') {
-    return createHttpBackend({ baseUrl: backendBaseUrl(cfg), token: b.token || cfg.llm.apiKey || '', getPlayerId, fetchImpl, timeoutMs: b.timeoutMs });
+    const token = b.token || cfg.llm.apiKey || '';
+    // voice: POST {llm.baseUrl}/v1/tts with the chat auth (llm.apiKey), falling back to the backend's
+    return createHttpBackend({ baseUrl: backendBaseUrl(cfg), token, getPlayerId, fetchImpl, timeoutMs: b.timeoutMs, ttsBaseUrl: cfg.llm.baseUrl || backendBaseUrl(cfg), ttsToken: cfg.llm.apiKey || token, ttsTimeoutMs: cfg.voice?.timeoutMs });
   }
   return createMockBackend({ storage, key: b.mockServerKey, latencyMs: b.mockLatencyMs, mediaFor });
 }

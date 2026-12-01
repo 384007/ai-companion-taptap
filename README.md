@@ -43,11 +43,15 @@ src/
     util.js                 day keys, seeded RNG, hashing, capped lists
   net/                      V2 online layer
     auth.js                 AuthProvider interface, anonymous UUID provider, TapTap login stub
-    http.js                 URL join, headers (X-Player-Id, Bearer token), fetch with timeout
-    httpBackend.js          Backend INTERFACE + live adapter (registry, saves, ad reward)
+    http.js                 URL join, headers (X-Player-Id, Bearer token), fetch with timeout, /v1/tts request builder
+    httpBackend.js          Backend INTERFACE + live adapter (registry, saves, ad reward, media, voice)
     mockBackend.js          mock adapter, same interface ("cloud" kept in local storage)
     backend.js              createBackend(cfg): live or mock from config
     cloudSync.js            boot-time conflict resolution, debounced upload, flush
+  voice/                    heroine voice messages（语音条）
+    spoken.js               spoken-text extraction (dialogue, not narration), duration estimate, voice-flag helper
+    service.js              fetchVoice through the backend adapter, session cache, silent degradation
+    player.js               one voice at a time: <audio> (live) / speechSynthesis (mock), play/pause, autoplay gate
   llm/
     openaiProvider.js       POST {baseUrl}/v1/chat/completions (+ X-Player-Id, turns-exhausted detection)
     router.js               ordered models, per-model timeout, retry, cooldown, fallback
@@ -131,7 +135,7 @@ splash ──(waits for online boot)──> home: story shelf ──> storyDetai
 | Gallery / recollection | `story/gallery.js`, `ui/screens/gallery.js` | Opening plus 4 heart events per heroine. Completion % per heroine and overall. Unlocked scenes replay on the full stage |
 | Daily rituals | engine `enter()` | Daily greeting scene per stage, daily free turns, +2 affection on the first chat of the day, 20 bonus turns on first launch |
 | Economy | `economy/` | 30 free turns per day (reset, not stacked), 1 turn per message, refund when the LLM fails, rewarded ad +10 turns up to 5 times per day |
-| Compliance | `compliance/` | AI labelling follows the owner's decision: (1) small UI-level labels only — one 10px "AI 生成内容" line in the top-right corner of the dialog box (story/chat and recollection), the AI disclaimer and 健康游戏忠告 on the first-open splash (and in settings), and the store-page declaration (`compliance.storeDeclaration`, written by the packager into `release/taptap-h5/manifest.json` as `aiContentDeclaration` and `STORE_AI_DECLARATION.txt`); (2) no visible mark on images — no badge over portraits, covers, gallery tiles or the media viewer; (3) implicit metadata labels stay in the served files because the client shows images as-is and never re-encodes them, and there is no in-game download / export (no save-image context menu, view-only video controls). Also: rest reminders, input blocklist (blocked input costs no turn and skips the LLM), output masking, guardrails in every system prompt |
+| Compliance | `compliance/` | AI labelling follows the owner's decision: (1) small UI-level labels only — one 10px "AI 生成内容" line in the top-right corner of the dialog box (story/chat and recollection), the AI disclaimer and 健康游戏忠告 on the first-open splash (and in settings), and the store-page declaration (`compliance.storeDeclaration`, written by the packager into `release/taptap-h5/manifest.json` as `aiContentDeclaration` and `STORE_AI_DECLARATION.txt`); (2) no visible mark on images — no badge over portraits, covers, gallery tiles or the media viewer; (3) implicit metadata labels stay in the served files because the client shows images as-is and never re-encodes them, and there is no in-game download / export (no save-image context menu, view-only video controls). The only `createObjectURL` in `src/` is the voice service turning a TTS MP3 into an `<audio>` source; `labelling.test.mjs` allows that one call and no other. Also: rest reminders, input blocklist (blocked input costs no turn and skips the LLM), output masking, guardrails in every system prompt |
 | Saves | `core/save.js`, `core/schema.js`, `net/cloudSync.js` | Local cache in localStorage (in-memory fallback) plus the cloud copy. Migration chain. Unreadable or newer-version local saves are backed up to `lalxs.save.corrupt.<ts>`, never silently destroyed |
 | Story mode | `story/engine.js`, `data/stories/` | Per-story thread `save.stories[storyId]`, identity setup, scripted prologue, then free play. Character mode keeps its own thread `save.heroines[id]`. Gallery unlocks are the union of both |
 | Suggested replies | `parser.js`, `engine.js`, `ui/components/suggestions.js` | Optional `suggestions[]` from the LLM, cleaned by the engine (blocklist, no echo, max 3) and shown as chips. Tapping a chip sends it as the player's turn |
@@ -210,6 +214,7 @@ All paths are relative to the gateway base URL; a trailing `/v1` on the base is 
 | `PUT /v1/saves/{playerId}` | the full versioned save (`version`, `updatedAt`, …) | any `2xx` (body optional, `{ ok, updatedAt }`) | Failure keeps the upload pending; the next mutation or page-hide retries |
 | `POST /v1/chat/completions` | OpenAI-compatible body (unchanged from V1) | `200 { choices:[{message:{content}}] }`, optional header `X-Turns-Remaining: <n>` | **Turns exhausted:** any non-2xx (402 recommended), or a 200 without `choices`, with `{"error":{"code":"turns_exhausted","message":"…","balance":0,"resetAt":"…","adsLeft":3}}`. `{"error":"turns_exhausted"}` is accepted too |
 | `GET /v1/heroines/{id}/media` | — | `200 { photos: [entry…], videos: [entry…] }` | `404/405/501` = none beyond the registry's `photos`/`videos`; network error = retried next time. **Client-side proposal, not part of the owner's contract** |
+| `POST {llm.baseUrl}/v1/tts` | `{ heroineId, text }` (text ≤ 300 chars), chat auth | `200 audio/mpeg` (MP3, 24 kHz mono) | `400` empty text, `401` unauthorized, `502` synthesis failed, network error: that line shows no voice for the session. See "Voice messages" |
 | `POST /v1/wallet/{playerId}/ad-reward` | `{ placement, at }` | `200 { balance? }` | `404/405/501` = not implemented; the client tolerates it. **This endpoint is a client-side proposal, not part of the owner's contract** |
 
 Registry merge (`story/registry.js`):
@@ -231,6 +236,30 @@ Turn economy:
 
 - **Mock / local** (`turnsAuthority` resolves to `local`): the V1 wallet decides, unchanged.
 - **Live** (backend and LLM both live): the server decides. The client does not block or deduct locally. A turns-exhausted reply makes the router stop (no retries, no fallback model), the engine returns `NO_TURNS`, and the story screen opens the existing rewarded-ad / refill modal. The HUD shows the last balance the server reported, or `—`. A completed rewarded ad is reported to the optional ad-reward endpoint.
+
+## Voice messages（语音条）
+
+Heroine lines in the story screen and the character chat screen can be heard. Code: `src/voice/` + `ui/components/voiceBar.js`; config: `voice` in `config.js`.
+
+**Endpoint contract (server-side, live).** `POST {llm.baseUrl}/v1/tts` with the same auth as chat (`Authorization: Bearer <llm.apiKey>`, `X-Player-Id`) and the JSON body `{ "heroineId": "<client heroine id>", "text": "<spoken text>" }`. Success is `200 audio/mpeg`. The server picks the voice per heroine, caps text at 300 chars and caches identical (heroine, text) requests. `GET /v1/voices` exists but the client does not call it. The request goes through the backend adapter (`backend.fetchVoice`), never through a `fetch` in UI code.
+
+**Playback paths.** Live: the MP3 blob becomes an object URL played by an `<audio>` element (playback only; there is no download or export). Mock: the mock backend answers `{ synth: true }` and the line is spoken with `speechSynthesis`, using a zh-CN voice when the device has one. With no playback path (mock without `speechSynthesis`) the voice UI is not rendered at all.
+
+**What she says.** `extractSpokenText` speaks her dialogue, not narration. It strips status-header lines (`[...]` / `【...】`), markdown markers and asterisks, picks the 「…」 / “…” quoted segments in order, and falls back to the first two sentences when there are none. Stage directions in （…） are dropped and the result is capped at 300 chars. An empty result means no voice UI. In the dialog box, a heroine `line` beat is already her dialogue, so a line without quotes is spoken whole rather than cut to two sentences. Narration beats, other characters and the player never get voice UI.
+
+**Voice-worthy lines.** The engine sets `voice: true` on the beats it already produces for these moments. No heroine-specific code is involved.
+- the daily greeting line
+- every heroine line of a heart-event scene
+- the closing heroine line of the prologue (story mode) and the opening (character mode)
+- the first heroine reply after a stage-up. The cue is kept in `hs.voiceCue` until a reply with a heroine line arrives, which may be the heart-choice reaction or the next turn.
+
+Voice-worthy lines render a WeChat-style bubble: speaker icon, bars that animate while playing, and the duration in seconds. The duration comes from the audio metadata once it loads; before that it is estimated at about 4.5 chars/sec. Every other heroine line gets a small speaker button in the dialog's corner, which fetches on tap. A tap toggles play and pause, and a pulse shows while the MP3 is being fetched.
+
+**Rules.** Only one voice plays at a time; moving to the next beat or leaving the screen stops it. Each (heroineId, text) is requested at most once per session, and failures are cached too, so a line that got a 502 is not retried on every tap. Any failure (network, 4xx/5xx, a non-audio body, a blocked `play()`) degrades silently: the control hides, nothing is shown to the player, and the story never waits on voice.
+
+**Autoplay setting.** Settings → 语音 → 「语音自动播放」 (`save.settings.voiceAutoplay`), default OFF and persisted with the other settings. When it is ON, voice-worthy lines play as they appear, but only after the player's first pointer or key interaction with the page, as browser autoplay policy requires. Saves from before this setting read as OFF.
+
+**AI declaration.** Voice is AI-generated content, so `compliance.storeDeclaration` (which becomes the manifest's `aiContentDeclaration` and `STORE_AI_DECLARATION.txt`) and `compliance.aiDisclaimer` (splash, story menu, settings) now name 语音 alongside 对话、剧情与图像. The presentation rules are unchanged: one small corner line on the chat/story page, the first-open notice, and no marks on media.
 
 ## Story mode
 
@@ -342,6 +371,7 @@ The current schema is v4 (`core/schema.js`). v3 → v4 adds `updatedAt` (derived
 - turns-exhausted handling, X-Player-Id on chat, server-checked turn gate, ad reporting, config resolution (`online.test.mjs`)
 - gameplay loop: shipped data coverage, stage behaviour switching, stage up/down/regained, heart-event blocking choice + flag persistence + callbacks, character-mode V1 heart events, episode goal completion + S/A/B rating, stalling into the mend episode and back, choice points, cold-period trigger/scaling/recovery, tension scenes, mood roll + greeting bonus, surprises, check-in streaks, SSR ending after the final heart choice, per-story completion (`gameplay.test.mjs`)
 - media library: a 137-entry fixture for one heroine, validation, dedupe, lazy loading (one fetch, cached, offline retry), HTTP and mock endpoints, every unlock kind, scene-tag + mood selection and portrait fallback, engine replies / heart-event ids / greeting video, mock sample libraries, bundle ships only portrait + avatar; shelf grouping and filtering with 7 stories for one heroine, season labels (`media.test.mjs`)
+- voice messages: spoken-text extraction (quotes, fallback, headers/markdown, 300 cap, empty), `/v1/tts` request builder and live adapter, silent degradation (502/401/non-audio/network/offline), session cache, autoplay setting default + persistence, engine voice flags (prologue, opening, greeting, heart event, first reply after stage-up), single playback + pause/resume + metadata duration, speechSynthesis path, voice UI bubble vs corner button and the autoplay gate, AI declaration wording (`voice.test.mjs`)
 - multi-intro schema and registry validation, intro selection, preview = played beats, second-person synopses, status header clock/weather, player-note cleaning and per-turn injection, ending conditions and periodic checks, memory panel (`supplement.test.mjs`)
 
 ## Known limits of V2.0
@@ -351,4 +381,5 @@ The current schema is v4 (`core/schema.js`). v3 → v4 adds `updatedAt` (derived
 - TapTap login is an interface stub. Until it ships, the anonymous id lives on one device, so clearing site data starts a new player.
 - The ad-reward endpoint is a client proposal; the server owner needs to implement or reject it.
 - Remote heroines can only use scene tags bundled in `data/scenes.js`.
-- Browser calls to the gateway are cross-origin; the gateway must allow `X-Player-Id`, `Authorization` and `Content-Type` in CORS and answer `OPTIONS`.
+- Browser calls to the gateway are cross-origin; the gateway must allow `X-Player-Id`, `Authorization` and `Content-Type` in CORS and answer `OPTIONS` (this includes `POST /v1/tts`).
+- Voice: object URLs for fetched MP3s are kept for the session and never revoked (small, cache-backed). `speechSynthesis` pause/resume is unreliable on some Android WebViews, so in mock mode a pause tap may not take effect. The voice UI has not been checked on a real TapTap device.

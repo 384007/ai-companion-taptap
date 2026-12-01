@@ -83,6 +83,12 @@ export function createMockBackend({
       const lib = mediaFor ? mediaFor(heroineId) : null;
       return lib ? structuredClone(lib) : null;
     },
+    /** Mock voice: no audio file; the client speaks the line with speechSynthesis. */
+    async fetchVoice(heroineId, text) {
+      await gate('voice');
+      if (!heroineId || !String(text || '').trim()) throw new BackendError('tts: HTTP 400', { status: 400 });
+      return { synth: true };
+    },
     async reportAdReward(playerId, placement) {
       await gate('adReward');
       const st = state();

@@ -47,6 +47,7 @@ const DEFAULTS = {
    *   GET  {baseUrl}/v1/saves/{playerId}    -> save JSON | 404
    *   PUT  {baseUrl}/v1/saves/{playerId}    <- full versioned save
    *   POST {baseUrl}/v1/wallet/{playerId}/ad-reward  (optional; 404 is tolerated)
+   *   POST {llm.baseUrl}/v1/tts             <- { heroineId, text } -> audio/mpeg (voice messages)
    * Every request carries the header X-Player-Id.
    */
   backend: {
@@ -118,6 +119,19 @@ const DEFAULTS = {
     checkinRewards: [5, 5, 6, 6, 8, 8, 12], // daily check-in by streak day (cycles every 7 days)
   },
 
+  /**
+   * Heroine voice messages（语音条）. Live: POST {llm.baseUrl}/v1/tts through the backend adapter
+   * (voice assignment is server-side). Mock: the device's speechSynthesis; hidden when unavailable.
+   */
+  voice: {
+    enabled: true,
+    maxChars: 300, // server-side cap on spoken text
+    charsPerSecond: 4.5, // duration estimate before the audio metadata has loaded
+    timeoutMs: 15000, // per synthesis request
+    lang: 'zh-CN', // speechSynthesis voice language (mock mode)
+    speechRate: 1.05,
+  },
+
   /** Consequence and tension (story mode). The engine, not the LLM, owns these rules. */
   tension: {
     coldTriggerDelta: -3, // a single turn at or below this delta starts a cold period
@@ -140,10 +154,12 @@ const DEFAULTS = {
      * of the story/chat interface, the first-open notice (splash) and the store-page declaration.
      * No visible mark on images; implicit metadata labels stay in the served files (the client never
      * re-encodes images) and there is no in-game image download / export.
+     * Voice messages are AI-generated too: the declaration and disclaimer name 语音 alongside
+     * 对话、剧情与图像; the voice UI itself carries no extra mark.
      */
     aiLabel: 'AI 生成内容',
-    storeDeclaration: '本游戏包含由人工智能生成的内容（角色对话、剧情与图像）。所有角色均为虚构的成年人，与现实人物无关。',
-    aiDisclaimer: '本作角色及对话内容均由人工智能生成，所有角色均为虚构的成年人，与现实人物无关。',
+    storeDeclaration: '本游戏包含由人工智能生成的内容（角色对话、剧情、图像与语音）。所有角色均为虚构的成年人，与现实人物无关。',
+    aiDisclaimer: '本作角色的对话、剧情、图像与语音均由人工智能生成，所有角色均为虚构的成年人，与现实人物无关。',
     restReminderMinutes: [60, 120],
     /** Replace with the platform-supplied lists at packaging time. Matching is case-insensitive substring. */
     inputBlocklist: ['裸照', '色情', '约炮', '性交', '未成年', '小学生', '初中生', '毒品', '自杀方法', '炸弹制作'],

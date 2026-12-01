@@ -1,6 +1,7 @@
 import { el, icon } from '../dom.js';
 import { modal, toast } from '../components/overlays.js';
 import { createDefaultSave } from '../../core/schema.js';
+import { voiceAutoplayOn } from '../../voice/service.js';
 
 export function settingsScreen(ctx, params = {}) {
   const { cfg, save } = ctx;
@@ -94,6 +95,12 @@ export function settingsScreen(ctx, params = {}) {
         row('文字速度', '打字机效果的播放速度', seg([['slow', '慢'], ['normal', '标准'], ['fast', '快'], ['instant', '瞬间']], s.textSpeed, (v) => set('textSpeed', v))),
         row('光点粒子', '场景中的漂浮光点与庆祝特效', sw(s.particles, (v) => set('particles', v))),
         row('立绘动态', '呼吸感与视差', sw(s.ambientMotion, (v) => set('ambientMotion', v))),
+      ),
+      el(
+        'div',
+        { class: 'set-group glass' },
+        el('div', { class: 'g-title', text: '语 音' }),
+        row('语音自动播放', ctx.voice?.service.available ? '每日问候、心动事件等重要台词出现时自动播放她的语音' : '当前设备不支持语音播放', sw(voiceAutoplayOn(s), (v) => set('voiceAutoplay', v))),
       ),
       el(
         'div',

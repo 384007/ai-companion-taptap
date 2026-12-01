@@ -1,11 +1,13 @@
 /**
  * ADV dialogue box + beat player. Shared by the story screen and gallery recollection.
  * Tap while typing -> complete the line; tap when complete -> next beat.
+ * Optional `voice` adapter (story / chat screen, see components/voiceBar.js): attach(beat, heroine)
+ * returns the voice control for a heroine line (or null); detach() stops it when the box moves on.
  */
 import { el, icon } from '../dom.js';
 import { typewrite } from './typewriter.js';
 
-export function createDialogBox({ aiLabel }) {
+export function createDialogBox({ aiLabel, voice = null }) {
   const nameplate = el('div', { class: 'nameplate hide' });
   const text = el('div', { class: 'text narration' });
   const next = el('div', { class: 'next' }, icon('next'));
@@ -13,7 +15,8 @@ export function createDialogBox({ aiLabel }) {
   const badge = aiLabel ? el('div', { class: 'ai-note', text: aiLabel }) : null;
   // slim in-world status header (date · time · weather · location), story mode only
   const status = el('div', { class: 'status-line hide', 'aria-label': '当前时间、天气与地点' });
-  const root = el('div', { class: 'dialog', role: 'button', 'aria-label': '对话框，轻触继续' }, nameplate, badge, status, text, next);
+  const voiceSlot = voice ? el('div', { class: 'voice-slot' }) : null;
+  const root = el('div', { class: 'dialog', role: 'button', 'aria-label': '对话框，轻触继续' }, nameplate, badge, status, voiceSlot, text, next);
   let tw = null;
   let waiter = null;
 
@@ -26,7 +29,14 @@ export function createDialogBox({ aiLabel }) {
     }
   });
 
+  function clearVoice() {
+    if (!voiceSlot) return;
+    voice.detach();
+    voiceSlot.replaceChildren();
+  }
+
   function show(beat, heroine, msPerChar) {
+    clearVoice();
     const isLine = beat.type === 'line';
     const who = beat.who === '@heroine' ? heroine.name : beat.who;
     nameplate.textContent = isLine ? who : '';
@@ -35,6 +45,10 @@ export function createDialogBox({ aiLabel }) {
     text.className = `text ${isLine ? 'line' : 'narration'}`;
     next.classList.remove('show');
     tw = typewrite(text, beat.text, msPerChar);
+    if (voiceSlot) {
+      const ctl = voice.attach(beat, heroine);
+      if (ctl) voiceSlot.append(ctl);
+    }
     tw.done.then(() => next.classList.add('show'));
     return tw.done;
   }
@@ -71,8 +85,11 @@ export function createDialogBox({ aiLabel }) {
         if (last) return;
       }
     },
+    /** Stop any voice and remove its control (screen leave). */
+    clearVoice,
     thinking(label) {
       tw?.complete();
+      clearVoice();
       nameplate.classList.add('hide');
       next.classList.remove('show');
       text.className = 'text narration';

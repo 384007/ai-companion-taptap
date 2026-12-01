@@ -62,8 +62,14 @@ export default [
   }],
   ['no in-game download / export, and images are never re-encoded (metadata labels stay intact)', () => {
     const banned = /toDataURL|toBlob|createObjectURL|\bdownload\s*[:=]|navigator\.share|showSaveFilePicker|drawImage/;
-    const offenders = SRC.filter((f) => f.endsWith('.js') && banned.test(code(f))).map((f) => relative(ROOT, f));
+    // voice messages (supplement 4): the voice service may turn a TTS audio blob into an object URL
+    // for <audio> playback. That exception covers that one call in that one file; every other
+    // banned API stays banned there too.
+    const AUDIO_URL_OK = 'src/voice/service.js';
+    const scan = (f) => (relative(ROOT, f) === AUDIO_URL_OK ? code(f).replace(/U\.createObjectURL\(blob\)|typeof U\.createObjectURL/g, '') : code(f));
+    const offenders = SRC.filter((f) => f.endsWith('.js') && banned.test(scan(f))).map((f) => relative(ROOT, f));
     assert.deepEqual(offenders, []);
+    assert.ok(!/<img|Image\(|image\//i.test(code(join(ROOT, AUDIO_URL_OK))), 'the voice service handles audio only');
     const gallery = code(join(ROOT, 'src/ui/screens/gallery.js'));
     assert.match(gallery, /controlslist: 'nodownload/);
     assert.match(gallery, /disablepictureinpicture: true/);

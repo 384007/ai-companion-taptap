@@ -30,6 +30,8 @@ import { createFilters } from './compliance/filter.js';
 import { createSessionTimer } from './compliance/sessionTimer.js';
 import { HEROINES } from './data/heroines/index.js';
 import { STORIES } from './data/stories/index.js';
+import { createVoiceService } from './voice/service.js';
+import { createVoicePlayer } from './voice/player.js';
 import { createApp } from './ui/app.js';
 import { initOverlays, modal } from './ui/components/overlays.js';
 import { splashScreen } from './ui/screens/splash.js';
@@ -85,6 +87,9 @@ const llm = createLLM(cfg, {
   onMeta: ({ turnsRemaining }) => turns.noteServerBalance(turnsRemaining),
 });
 const engine = createStoryEngine({ cfg, llm, wallet, turns, filters: createFilters(cfg.compliance), getHeroine: registry.getHeroine, getStory: registry.getStory, getMedia: media.get });
+// voice messages: same backend adapter (live: POST {llm.baseUrl}/v1/tts, mock: speechSynthesis)
+const voiceService = createVoiceService({ backend, cfg });
+const voice = { service: voiceService, player: createVoicePlayer({ service: voiceService }) };
 const sync = createCloudSync({ backend, getPlayerId: () => auth.getPlayerId(), saves, version: SAVE_VERSION, debounceMs: cfg.backend.saveDebounceMs, onStatus: (s) => bus.emit(EV.SYNC, s) });
 
 const SESSION_KEY = 'lalxs.session';
@@ -129,6 +134,7 @@ const ctx = {
   timer,
   registry,
   media,
+  voice,
   backend,
   auth,
   playerId,
@@ -160,6 +166,8 @@ ctx.ready = onlineBoot().catch((err) => {
 
 const root = document.getElementById('app');
 initOverlays(root);
+// autoplay policy: voice only auto-plays after the player's first interaction with the page
+for (const type of ['pointerdown', 'keydown', 'touchstart']) root.addEventListener(type, () => voice.player.markInteracted(), { once: true, passive: true });
 // no in-game image download / export: no "save image" context menu anywhere in the game
 // (text fields keep theirs, for paste)
 root.addEventListener('contextmenu', (e) => {

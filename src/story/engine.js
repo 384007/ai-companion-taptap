@@ -9,6 +9,10 @@
  *   - without storyId: character mode (V1 free chat), thread = save.heroines[heroineId]
  *   - with storyId:    story mode, thread = save.stories[storyId] — same shape plus the player's
  *                      identity, which is injected into every turn's prompt, and a scripted prologue.
+ *
+ * Voice messages（语音条）: the engine marks voice-worthy heroine lines with `voice: true` — the
+ * daily greeting line, heart-event scene lines, the closing line of the prologue / opening, and the
+ * first heroine reply after a stage-up (cue kept in `hs.voiceCue` until that reply arrives).
  */
 import { createHeroineSave, createStorySave } from '../core/schema.js';
 import { dayKey, pushCapped, truncate } from '../core/util.js';
@@ -30,6 +34,7 @@ import { episodeById, scriptedEpisodes, scriptedEpisodeFields, evaluateEpisode, 
 import { clamp } from '../core/util.js';
 import { unlockContext, pickSceneMedia, pickGreetingVideo, markSeen } from './media.js';
 import { TURNS_EXHAUSTED } from '../llm/openaiProvider.js';
+import { flagVoiceLines } from '../voice/spoken.js';
 
 export const MAX_INPUT_CHARS = 200;
 
@@ -208,7 +213,7 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     const beats = fillBeats(intro.beats, resolved);
     const last = [...beats].reverse().find((b) => b.type === 'scene')?.sceneTag || intro.sceneTag;
     if (heroine.opening.sceneTag && heroine.opening.sceneTag !== last) beats.push({ type: 'scene', sceneTag: heroine.opening.sceneTag });
-    return [...beats, ...fillBeats(heroine.opening.beats, resolved)];
+    return [...beats, ...flagVoiceLines(fillBeats(heroine.opening.beats, resolved), heroine, 'last').beats];
   }
 
   /**
@@ -245,7 +250,7 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
       hs.daily.greeted = true; // the opening is today's greeting
       unlock(hs, `${heroine.id}:opening`);
       hs.lastSceneTag = heroine.opening.sceneTag;
-      return { kind: 'opening', title: heroine.opening.title, beats: heroine.opening.beats, sceneTag: heroine.opening.sceneTag, moodTag: 'neutral', suggestions };
+      return { kind: 'opening', title: heroine.opening.title, beats: flagVoiceLines(heroine.opening.beats, heroine, 'last').beats, sceneTag: heroine.opening.sceneTag, moodTag: 'neutral', suggestions };
     }
     const pending = publicChoice(currentPending(hs));
     if (cfg.features.dailyGreeting && !hs.daily.greeted) {
@@ -262,7 +267,7 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
         beats: [
           { type: 'narration', text: `新的一天。${heroine.name}看见你，${(heroine.mannerisms || ['冲你笑了笑'])[idx % (heroine.mannerisms?.length || 1)]}。` },
           ...(mood?.greeting ? [{ type: 'narration', text: mood.greeting }] : []),
-          { type: 'line', who: '@heroine', text: line },
+          { type: 'line', who: '@heroine', text: line, voice: true },
         ],
         sceneTag: hs.lastSceneTag,
         moodTag: 'happy',
@@ -458,7 +463,7 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     const suggestions = cleanSuggestions(parsed.suggestions, input);
     hs.lastSuggestions = suggestions;
 
-    const beats = [...(narration ? [{ type: 'narration', text: narration }] : []), ...dialogue.map((d) => ({ type: 'line', who: d.who, text: d.text }))];
+    const beats = consumeVoiceCue(hs, heroine, [...(narration ? [{ type: 'narration', text: narration }] : []), ...dialogue.map((d) => ({ type: 'line', who: d.who, text: d.text }))], aff.crossed);
     return {
       ok: true,
       suggestions,
@@ -483,6 +488,24 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     };
   }
 
+  /**
+   * Voice cue: after a stage-up, the heroine's first reply is voice-worthy. A cue set earlier is
+   * consumed by these beats (when they hold a heroine line); a stage crossed now sets a new cue for
+   * the next reply (this turn's heart-event scene is already voiced).
+   */
+  function consumeVoiceCue(hs, heroine, beats, crossed = []) {
+    let out = beats;
+    if (hs.voiceCue) {
+      const r = flagVoiceLines(beats, heroine, 'first');
+      if (r.marked) {
+        out = r.beats;
+        delete hs.voiceCue;
+      }
+    }
+    if (crossed.length) hs.voiceCue = true;
+    return out;
+  }
+
   /** Stage change of a turn/choice. `first` = a stage never reached before (celebrated); re-reaching one after a drop is `regained`. */
   function stageResult(before, hs, aff) {
     const idx = stageIndexFor(hs.affection, stages);
@@ -504,7 +527,7 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
         if (!hs.events) hs.events = {};
         if (def) pushPending(hs, makePending({ source: 'heart', id: ev.id, def, blocking: true }));
         else hs.events[ev.id] = { done: true };
-        const beats = story ? filterBeats(fillBeats(ev.beats, identity), hs) : ev.beats;
+        const beats = flagVoiceLines(story ? filterBeats(fillBeats(ev.beats, identity), hs) : ev.beats, heroine, 'all').beats;
         out.push({ ...ev, beats, mediaEntry: save && ev.media ? mediaById(save, heroine.id, ev.media) : null, galleryId: id, stageName: stages[idx].name, behaviour: stages[idx].behaviour, choice: def ? { prompt: def.prompt, options: def.options.map((o) => ({ id: o.id, label: o.label })) } : null });
       }
     }
@@ -563,7 +586,7 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
       startCold(hs, 'choice', tcfg.coldTurns);
       cold = { state: 'started', turnsLeft: tcfg.coldTurns, reason: 'choice' };
     }
-    const beats = filterBeats(fillBeats(opt.beats, identity), hs);
+    const beats = consumeVoiceCue(hs, heroine, filterBeats(fillBeats(opt.beats, identity), hs), aff.crossed);
     const ts = now();
     hs.turns.push({ role: 'player', text: opt.label, ts, ep: hs.episode.index, choice: true });
     hs.turns.push({ role: 'heroine', text: beats.filter((b) => b.type === 'line').map((b) => b.text).join(' '), narration: beats.filter((b) => b.type === 'narration').map((b) => b.text).join(''), dialogue: beats.filter((b) => b.type === 'line').map((b) => ({ who: heroine.name, text: b.text })), sceneTag: hs.lastSceneTag, moodTag: hs.lastMoodTag, ts, ep: hs.episode.index });

@@ -86,3 +86,45 @@ export function headerValue(headers, name) {
   const k = Object.keys(headers).find((x) => x.toLowerCase() === name.toLowerCase());
   return k ? headers[k] : null;
 }
+
+/**
+ * POST {base}/v1/tts request (voice messages). Same auth as chat: Bearer token + X-Player-Id.
+ * Body: { heroineId, text }. Pure: returns { url, method, headers, body } (body is the JSON string).
+ */
+export function ttsRequest({ baseUrl, token, playerId, heroineId, text }) {
+  return {
+    url: apiUrl(baseUrl, 'v1/tts'),
+    method: 'POST',
+    headers: { ...backendHeaders({ playerId, token }), Accept: 'audio/mpeg' },
+    body: JSON.stringify({ heroineId: String(heroineId), text: String(text) }),
+  };
+}
+
+/**
+ * fetch a binary body with a timeout. Resolves to `{ status, ok, blob, type }` (blob only on 2xx);
+ * never throws for HTTP status codes, throws BackendError(offline) for network failures / timeouts.
+ * `body` is sent as given (already serialized).
+ */
+export async function requestBinary(fetchImpl, url, { method = 'GET', headers = {}, body, timeoutMs = 15000 } = {}) {
+  if (typeof fetchImpl !== 'function') throw new BackendError('fetch unavailable', { offline: true });
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      ctrl?.abort();
+      reject(new BackendError('timeout', { offline: true }));
+    }, timeoutMs);
+  });
+  try {
+    const res = await Promise.race([fetchImpl(url, { method, headers, body, signal: ctrl?.signal }), timeout]);
+    const type = String(headerValue(res.headers, 'Content-Type') || '').toLowerCase();
+    let blob = null;
+    if (res.ok && typeof res.blob === 'function') blob = await Promise.race([res.blob(), timeout]);
+    return { status: res.status, ok: Boolean(res.ok), blob, type: type || blob?.type || '' };
+  } catch (err) {
+    if (err instanceof BackendError) throw err;
+    throw new BackendError(`network: ${err?.message || err}`, { offline: true });
+  } finally {
+    clearTimeout(timer);
+  }
+}

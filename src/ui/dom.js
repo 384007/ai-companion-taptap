@@ -38,6 +38,7 @@ export const ICONS = {
   next: '<svg viewBox="0 0 12 12" fill="currentColor"><path d="M1 3h10L6 10z"/></svg>',
   close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   play: svg('<path d="M7 5l12 7-12 7z"/>'),
+  voice: svg('<path d="M4 10v4h3l4 4V6L7 10H4z"/><path d="M15 9.5a3.5 3.5 0 010 5M17.5 7a7 7 0 010 10"/>'),
   spark: svg('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>'),
 };
 
