@@ -18,6 +18,9 @@ import { createBackend } from './net/backend.js';
 import { createCloudSync, replaceInPlace } from './net/cloudSync.js';
 import { createLLM } from './llm/index.js';
 import { createStoryEngine } from './story/engine.js';
+import { createSocialSystem } from './story/social.js';
+import { validateSocialPack } from './story/socialGraph.js';
+import { SOCIAL_CIRCLE } from './data/social.js';
 import { createRegistry } from './story/registry.js';
 import { createMediaLibrary } from './story/media.js';
 import { sampleLibrary } from './data/mediaSamples.js';
@@ -89,7 +92,10 @@ const llm = createLLM(cfg, {
 });
 // in-chat live photos: same backend adapter (live: POST {gateway}/v1/chat-photo, mock: a library photo)
 const chatPhotos = createChatPhotoService({ backend, enabled: cfg.chatMedia?.enabled !== false });
-const engine = createStoryEngine({ cfg, llm, wallet, turns, filters: createFilters(cfg.compliance), getHeroine: registry.getHeroine, getStory: registry.getStory, getMedia: media.get, chatPhotos });
+// social circle (supplement 6): one graph over every registered heroine; remote heroines join via heroine.social
+for (const e of validateSocialPack(SOCIAL_CIRCLE, { knownIds: new Set(HEROINES.map((h) => h.id)) })) console.warn('[social]', e);
+const social = cfg.social?.enabled === false ? null : createSocialSystem({ cfg: cfg.social, packs: [SOCIAL_CIRCLE], heroines: registry.heroines, getHeroine: registry.getHeroine, stages: cfg.affection.stages, affectionCfg: cfg.affection });
+const engine = createStoryEngine({ cfg, llm, wallet, turns, filters: createFilters(cfg.compliance), getHeroine: registry.getHeroine, getStory: registry.getStory, getMedia: media.get, chatPhotos, social });
 // voice messages: same backend adapter (live: POST {llm.baseUrl}/v1/tts, mock: speechSynthesis)
 const voiceService = createVoiceService({ backend, cfg });
 const voice = { service: voiceService, player: createVoicePlayer({ service: voiceService }) };

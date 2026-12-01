@@ -146,8 +146,12 @@ const DEFAULTS = {
     photoChip: '让她发张照片', // suggestion chip; sent as an ordinary player turn
     chipMinTurns: 3, // first turn (per thread) the chip may appear on
     chipEvery: 5, // ...then every N turns, and not within N turns of her last photo
+    chipContext: true, // also offer it when the conversation references photos / places / objects
+    chipContextGap: 3, // ...at least N turns after her last photo and after the chip was last offered
+    chipContextWords: ['照片', '拍照', '拍了', '自拍', '风景', '景色', '窗外', '天空', '晚霞', '星空', '穿搭', '裙子', '新衣服', '花束', '蛋糕', '礼物', '小猫', '猫咪', '狗狗', '作品', '样子', '打扮'],
     hintMaxChars: 80,
-    liveTimeoutMs: 30000, // image generation is slow; the conversation never waits for it
+    liveTimeoutMs: 30000, // image generation is slow; the request gives up after this
+    inlineWaitMs: 8000, // after her reply is shown, wait up to this long so the promised photo lands in the same turn (slower ones arrive later as a chat message)
   },
 
   /** Consequence and tension (story mode). The engine, not the LLM, owns these rules. */
@@ -158,6 +162,31 @@ const DEFAULTS = {
     coldGainFactor: 0.5, // positive affection gains are scaled by this while she is cold
     apologyKeywords: ['对不起', '抱歉', '是我不好', '我错了', '别生气', '原谅我'],
     tensionCooldownTurns: 8, // turns between jealousy / misunderstanding scenes
+  },
+
+  /**
+   * Multi-heroine romance (supplement 6): shared social circle, jealousy, encounters.
+   * The graph is data (data/social.js + optional heroine.social); these are the engine's rules.
+   * "Game day" = the local calendar day (the same day key as daily rituals).
+   */
+  social: {
+    enabled: true,
+    minStageToCare: 1, // she feels jealousy only from 熟悉 on (below that she just takes note)
+    perception: { min: 15, max: 30 }, // a rival's milestone reaching her, scaled by closeness × weight
+    soothe: { soothe: 10, exclusive: 18, commitment: 25 }, // jealousy removed by each kind
+    sootheKeywords: {
+      soothe: ['别吃醋', '别生气了', '你最重要', '只想见你', '没有别人', '只是朋友', '只是普通朋友'],
+      exclusive: ['只约你', '就我们两个', '单独约会', '只和你去'],
+      commitment: ['我只喜欢你', '只喜欢你一个', '我们在一起吧', '我认真的', '我保证'],
+    },
+    llmDeltaMax: 10, // the reply's jealousyDelta is clamped to ±this
+    decayPerDay: 8, // natural decay per game day
+    tiers: { probe: 30, scene: 60, confront: 85 },
+    mentionCloseness: 0.5, // perception strength when she only knows the other woman from a mention
+    milestoneWeights: { stage: [0, 0.25, 0.5, 0.75, 1], ending: 1 }, // by stage index reached; endings weigh 1
+    badChoiceAffection: [-5, -10], // a jealousy scene handled badly (scaled by how jealous she is)
+    maxChoiceAffection: 10, // social choice options may move affection by up to ±this
+    encounter: { minStage: 2, minJealousy: 60, chance: 0.3, cooldownDays: 3 },
   },
 
   /** Surprise events from each heroine's written pool (story mode). */

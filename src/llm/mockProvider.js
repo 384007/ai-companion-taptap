@@ -89,6 +89,18 @@ function turnReply(meta) {
     body.photo = { source: 'live', hint: `selfie at the ${String(sceneTag).replace(/_/g, ' ')}` };
     body.dialogue = [...dialogue, { who: heroine.name, text: '给你，刚拍的。' }];
   }
+  // social circle (supplement 6): report another heroine named in the input, probe when the engine
+  // asks for it (no rnd draws, so replies without social meta stay exactly as before)
+  const social = meta.social;
+  if (social) {
+    const named = (social.names || []).find((n) => n.name && String(input).includes(n.name));
+    if (named) {
+      body.mention = named.name;
+      body.jealousyDelta = 3;
+    }
+    if (social.probe && !cold) body.dialogue = [...body.dialogue, { who: heroine.name, text: `……对了，${social.probe}？我就随口一问。` }];
+    else if (social.tier >= 2 && !cold) body.dialogue = [...body.dialogue, { who: heroine.name, text: '……你最近好像挺忙的嘛。' }];
+  }
   const json = JSON.stringify(body);
   // occasionally wrap in a code fence, like real models do — exercises the defensive parser
   return rnd() < 0.2 ? '```json\n' + json + '\n```' : json;

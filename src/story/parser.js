@@ -1,7 +1,8 @@
 /**
  * Defensive structured-response parser.
  * Expected: { narration, dialogue:[{who,text}], affectionDelta, sceneTag, moodTag, episodeSummary?, flagsSet?[], suggestions?[],
- *            photo?:{source:'library'|'live',hint}, video?:{source:'library',hint} }
+ *            photo?:{source:'library'|'live',hint}, video?:{source:'library',hint},
+ *            mention?: string|string[] (another woman the player mentioned), jealousyDelta?: int }
  *
  * Pipeline: strip code fences -> isolate outer object -> JSON.parse -> string-aware repair -> field regex
  * salvage -> raw text as narration (with "名字：台词" lines lifted into dialogue).
@@ -223,10 +224,31 @@ export function toMediaRequest(v, { sources = PHOTO_SOURCES, maxChars = MEDIA_HI
   return { source, hint };
 }
 
+/** Validated `mention` names from a reply (strings only, at most 3, each ≤ 20 chars). */
+export function toMentions(v) {
+  const list = Array.isArray(v) ? v : v === undefined || v === null || v === '' ? [] : [v];
+  const out = [];
+  for (const x of list) {
+    const s = typeof x === 'string' ? x : x && typeof x === 'object' && typeof (x.name ?? x.id) === 'string' ? x.name ?? x.id : '';
+    const t = s.trim();
+    if (t && t.length <= 20 && !out.includes(t)) out.push(t);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
+/** Optional jealousyDelta of a reply: an integer, or null when absent / malformed (the engine clamps it). */
+export function toJealousyDelta(v) {
+  if (v === undefined || v === null || v === '') return null;
+  const n = typeof v === 'number' ? v : /^\s*[+-]?\d+\s*$/.test(String(v)) ? Number(v) : NaN;
+  return Number.isFinite(n) ? Math.round(n) : null;
+}
+
 /**
  * @returns {{narration:string, dialogue:{who:string,text:string}[], affectionDelta:number, sceneTag:string,
  *            moodTag:string, episodeSummary:string, flagsSet:string[], suggestions:string[],
  *            photo:{source:'library'|'live',hint:string}|null, video:{source:'library',hint:string}|null,
+ *            mention:string[], jealousyDelta:number|null,
  *            source:'json'|'repaired'|'salvaged'|'text'}}
  */
 export function parseStoryResponse(raw, { heroineName = '' } = {}) {
@@ -254,6 +276,8 @@ export function parseStoryResponse(raw, { heroineName = '' } = {}) {
     suggestions: toSuggestions(obj.suggestions ?? obj.replies ?? obj.options),
     photo: toMediaRequest(obj.photo),
     video: toMediaRequest(obj.video, { sources: VIDEO_SOURCES }),
+    mention: toMentions(obj.mention ?? obj.mentions),
+    jealousyDelta: toJealousyDelta(obj.jealousyDelta),
     source,
   };
   if (!result.narration && !result.dialogue.length) {

@@ -7,11 +7,16 @@
  * v4 — V2.0 (current):  online. `updatedAt` (last meaningful mutation, drives cloud conflict resolution),
  *                       `stories:{[storyId]: story thread}` (story-mode saves with player identity),
  *                       `lastStoryId`. `heroines` keeps the character-mode (free chat) threads from V1.
+ * v5 — supplement 6:    `social` — the cross-line social ledger (per-heroine snapshot, latest milestone,
+ *                       jealousy, encounter cooldowns). Seeded from existing threads on migration.
  *
  * To evolve the schema: bump SAVE_VERSION, add `MIGRATIONS[SAVE_VERSION-1]`, add a test.
  */
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
+
+/** Affection stage thresholds used by the v4 -> v5 seed (mirrors config.affection.stages[].min). */
+const STAGE_MINS = [0, 20, 40, 60, 80];
 
 export function createDefaultSave(now = Date.now()) {
   return {
@@ -24,7 +29,51 @@ export function createDefaultSave(now = Date.now()) {
     lastStoryId: '',
     heroines: {},
     stories: {},
+    social: createSocialState(),
   };
+}
+
+/** Cross-line social ledger (story/social.js documents every field). */
+export function createSocialState() {
+  return { version: 1, heroines: {}, encounters: {} };
+}
+
+export function createLedgerEntry() {
+  return {
+    stage: 0,
+    affection: 0,
+    updatedAt: 0,
+    milestone: null, // { name, kind, weight, at }
+    jealousy: 0,
+    armed: { probe: true, scene: true, confront: true },
+    lastDay: '',
+    lastTrigger: null,
+    seen: {},
+    known: {},
+    probe: null,
+    deferred: null,
+    carry: null,
+  };
+}
+
+/**
+ * v4 -> v5 seed: each heroine's snapshot is her best affection across story and character threads.
+ * No milestones are invented, so nothing fires retroactively.
+ */
+export function seedSocialState(d) {
+  const state = createSocialState();
+  for (const t of [...Object.values(d.heroines || {}), ...Object.values(d.stories || {})]) {
+    const id = t?.heroineId;
+    if (!id || typeof id !== 'string') continue;
+    const e = (state.heroines[id] ||= createLedgerEntry());
+    const aff = Math.max(0, Math.min(100, Number(t.affection) || 0));
+    if (aff >= e.affection) {
+      e.affection = aff;
+      e.stage = STAGE_MINS.reduce((idx, min, i) => (aff >= min ? i : idx), 0);
+      e.updatedAt = Number(t.stats?.createdAt) || 0;
+    }
+  }
+  return state;
 }
 
 export function createHeroineSave(heroine, now = Date.now()) {
@@ -134,5 +183,9 @@ export const MIGRATIONS = {
       lastStoryId: '',
       stories: {},
     };
+  },
+  // v4 -> v5: the cross-line social ledger (supplement 6).
+  4(d) {
+    return { ...d, social: seedSocialState(d) };
   },
 };

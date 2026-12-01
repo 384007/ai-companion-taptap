@@ -38,7 +38,7 @@ export function renderPersona(heroine, { address } = {}) {
     .join('\n');
 }
 
-function directorRules({ heroine, stage, affection, lastScene, scenes, photos = false }) {
+function directorRules({ heroine, stage, affection, lastScene, scenes, photos = false, social = false }) {
   const name = heroine.name;
   return [
     `你同时担任这部恋爱互动故事的“导演”和女主角${name}。玩家会输入对话，或用（括号）描述动作。`,
@@ -54,6 +54,8 @@ function directorRules({ heroine, stage, affection, lastScene, scenes, photos = 
     photos
       ? `photo（可选）：只有玩家想看照片、或剧情里${name}自然想分享时才加，平时不要输出该字段。{"source":"library","hint":"…"} 发一张她已有的照片，hint 用英文场景关键词（如 "flower cafe"）；{"source":"live","hint":"…"} 现拍一张，hint 用不超过10个英文单词描述画面。只能是得体的日常照片；发照片时台词要自然地提到它。`
       : '',
+    social ? 'mention（可选）：玩家本轮提到了其他女性时，填她的名字（字符串）；没有就不要输出该字段。' : '',
+    social ? `jealousyDelta（可选）：本轮${name}醋意的变化，-10到10的整数（引擎会再校正）；玩家安抚、承诺为负，提起别的女人为正；没有变化就不要输出。` : '',
     '只输出一个JSON对象，不要输出任何其他文字或代码块标记。格式：',
     `{"narration":"…","dialogue":[{"who":"${name}","text":"…"}],"affectionDelta":1,"sceneTag":"${lastScene}","moodTag":"neutral","episodeSummary":"","flagsSet":[],"suggestions":["…","…"]}`,
   ]
@@ -153,15 +155,17 @@ export function turnToMessage(t) {
 /**
  * @param {object} [p.story]     story module (story mode only)
  * @param {object} [p.identity]  resolved identity (identity.resolveIdentity) — injected every turn
+ * @param {string|null} [p.social] the social slice (story/social.js renderSocialSlice); '' = nothing to
+ *                                 inject this turn, null = the social system is not wired (no fields)
  */
-export function buildTurnMessages({ heroine, hs, input, cfg, stageName, story = null, identity = null, status = '', play = null }) {
+export function buildTurnMessages({ heroine, hs, input, cfg, stageName, story = null, identity = null, status = '', play = null, social = null }) {
   const scfg = cfg.story;
   const budget = scfg.tokenBudget;
   const scenes = allowedScenes(heroine);
   const storyText = renderStoryContext(story, identity, heroine);
   const system = {
     role: 'system',
-    content: [GUARDRAILS, directorRules({ heroine, stage: stageName, affection: hs.affection, lastScene: hs.lastSceneTag || scenes[0], scenes, photos: cfg.chatMedia?.enabled === true }), renderPlayState(play, heroine), renderPersona(heroine, { address: identity?.nickname }), storyText]
+    content: [GUARDRAILS, directorRules({ heroine, stage: stageName, affection: hs.affection, lastScene: hs.lastSceneTag || scenes[0], scenes, photos: cfg.chatMedia?.enabled === true, social: cfg.social?.enabled === true && social !== null }), renderPlayState(play, heroine), social || '', renderPersona(heroine, { address: identity?.nickname }), storyText]
       .filter(Boolean)
       .join('\n\n'),
   };

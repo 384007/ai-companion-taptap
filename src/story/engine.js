@@ -17,6 +17,12 @@
  * Photo / video messages (supplement 5): a reply's optional `photo` / `video` field becomes a media
  * beat. Library requests are resolved inside the turn; a live photo request is returned as
  * `photoRequest` and resolved afterwards by `deliverPhoto` (the conversation never waits for it).
+ *
+ * Social circle (supplement 6, optional `social` = story/social.js createSocialSystem): every line
+ * writes its snapshot to save.social when it changes, reads the global snapshot when it opens
+ * (`enter` -> result.social: probing / jealousy scene / encounter), gets a compact social slice in
+ * its prompt each turn, and reports mentions / jealousyDelta back (sendTurn -> result.social).
+ * Jealousy scenes and encounters are blocking choices with source 'social' (story mode only).
  */
 import { createHeroineSave, createStorySave } from '../core/schema.js';
 import { dayKey, pushCapped, truncate } from '../core/util.js';
@@ -43,7 +49,7 @@ import { pickLibraryMedia, mockLivePhoto, chatMediaView, mediaBeat, withPhotoChi
 
 export const MAX_INPUT_CHARS = 200;
 
-export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine, getStory = () => null, now = () => Date.now(), sessionId, getMedia = () => null, chatPhotos = null }) {
+export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine, getStory = () => null, now = () => Date.now(), sessionId, getMedia = () => null, chatPhotos = null, social = null }) {
   const stages = cfg.affection.stages;
   const session = String(sessionId ?? now());
   const tcfg = cfg.tension;
@@ -227,7 +233,7 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
    *   character mode: opening (first time), then daily greeting / resume
    * Every result carries `suggestions` (reply chips to show once the beats finish).
    */
-  function enter(save, heroineId, opts = {}) {
+  function enterBase(save, heroineId, opts = {}) {
     const { heroine, story } = resolve(save, heroineId, opts);
     const hs = ensure(save, heroineId, opts);
     save.lastHeroineId = heroineId;
@@ -298,6 +304,40 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     return { kind: 'resume', title: '', beats, sceneTag: hs.lastSceneTag, moodTag: hs.lastMoodTag, suggestions, status, pending, media: mediaFor(save, heroineId, { sceneTag: hs.lastSceneTag, mood: hs.lastMoodTag, seed: `resume|${hs.stats.totalTurns}` }) };
   }
 
+  /** Identity templating for social beats; character mode has no identity, so she says 你. */
+  const socialFill = (story, hs) => (beats) => filterBeats(fillBeats(beats, identityOf(story, hs) || { nickname: '你', roleName: '' }), hs);
+
+  /** Public shape of a social event (beats + the choice the UI should offer). */
+  const publicSocial = (ev, hs) =>
+    ev ? { kind: ev.kind, title: ev.title || '', with: ev.with || null, withName: ev.with ? getHeroine(ev.with)?.name || '' : '', beats: ev.beats || [], choice: ev.choice ? publicChoice(currentPending(hs)) : null } : null;
+
+  /** The heaviest milestone of a turn / choice (stage first reached, heart event, ending), or null. */
+  function milestoneOf({ stage, heartEvents = [], endings = [] }) {
+    const w = cfg.social?.milestoneWeights || { stage: [0, 0.25, 0.5, 0.75, 1], ending: 1 };
+    const list = [];
+    if (stage?.first) list.push({ name: `关系进入「${stage.name}」`, kind: 'stage', weight: w.stage[stage.index] ?? 0.5 });
+    for (const ev of heartEvents) list.push({ name: ev.title, kind: 'heart', weight: w.stage[ev.stage] ?? 0.5 });
+    for (const e of endings) list.push({ name: e.title, kind: 'ending', weight: w.ending ?? 1 });
+    return list.sort((a, b) => b.weight - a.weight)[0] || null;
+  }
+
+  /**
+   * Beats to show when the story screen opens (see enterBase), plus the social circle: her line
+   * reads the global snapshot and may open with probing, a jealousy scene or an encounter.
+   */
+  function enter(save, heroineId, opts = {}) {
+    const res = enterBase(save, heroineId, opts);
+    if (!social) return res;
+    const { heroine, story } = resolve(save, heroineId, opts);
+    const hs = ensure(save, heroineId, opts);
+    if (res.kind === 'prologue' || res.kind === 'opening') {
+      social.snapshot(save, heroineId, hs);
+      return res;
+    }
+    const ev = social.onOpen(save, heroine, hs, { story, coldTurns: tcfg.coldTurns, identityFill: socialFill(story, hs) });
+    return ev ? { ...res, social: publicSocial(ev, hs), pending: publicChoice(currentPending(hs)) } : res;
+  }
+
   function normalizeWho(who, heroine) {
     return !who || who === heroine.name || who === '@heroine' || who === heroine.name.slice(1) ? '@heroine' : who;
   }
@@ -342,10 +382,11 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     const identity = identityOf(story, hs);
     if (story && !hs.world) hs.world = initWorld({ intro: { ...introOf(story, hs.introId), sceneTag: hs.lastSceneTag }, now: now() });
     const play = playState(heroine, story, hs);
-    const { messages, tokens, included } = buildTurnMessages({ heroine, hs, input, cfg, stageName: sName, story, identity, status: statusOf(story, heroine, hs)?.text || '', play });
+    const sp = social ? social.beforeTurn(save, heroine) : null;
+    const { messages, tokens, included } = buildTurnMessages({ heroine, hs, input, cfg, stageName: sName, story, identity, status: statusOf(story, heroine, hs)?.text || '', play, social: sp ? sp.text : null });
     let raw;
     try {
-      raw = await llm.ask(messages, { kind: 'turn', heroine, hs, input, story, identity, cold: play.cold, mood: play.mood });
+      raw = await llm.ask(messages, { kind: 'turn', heroine, hs, input, story, identity, cold: play.cold, mood: play.mood, ...(sp?.meta ? { social: sp.meta } : {}) });
     } catch (err) {
       gate.refund(save, receipt);
       if (err?.code === TURNS_EXHAUSTED) {
@@ -470,7 +511,25 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     const every = Math.max(1, cfg.story.endingCheckEvery || 1);
     if (story?.endings?.length && (hs.stats.totalTurns % every === 0 || aff.crossed.length || episode)) endings = checkEndings(save, story.id);
 
-    const suggestions = cfg.chatMedia ? withPhotoChip(cleanSuggestions(parsed.suggestions, input), { totalTurns: hs.stats.totalTurns, lastPhotoTurn: hs.lastPhotoTurn, input, cm: cfg.chatMedia }) : cleanSuggestions(parsed.suggestions, input);
+    // the stage result also records the peak stage, so it is computed exactly once
+    const stageRes = stageResult(stageBefore, hs, aff);
+
+    // social circle: snapshot this line, then mentions / soothing / jealousyDelta and, on a quiet
+    // story turn, a deferred jealousy scene or an encounter
+    let socialEvent = null;
+    let socialDebug = null;
+    if (social) {
+      social.snapshot(save, heroineId, hs, milestoneOf({ stage: stageRes, heartEvents, endings }));
+      const quiet = Boolean(story) && !heartEvents.length && !tension && !choicePoint && !episode && !surprise && !endings.length && !currentPending(hs);
+      const sr = social.afterTurn(save, heroine, hs, { input, parsed, story, quiet, seed: `${session}|${hs.stats.totalTurns}`, identityFill: socialFill(story, hs) });
+      socialEvent = publicSocial(sr.event, hs);
+      socialDebug = { jealousy: sr.jealousy, mentioned: sr.mentioned };
+    }
+
+    const cleaned = cleanSuggestions(parsed.suggestions, input);
+    const chipCtx = { totalTurns: hs.stats.totalTurns, lastPhotoTurn: hs.lastPhotoTurn, lastChipTurn: hs.lastPhotoChipTurn, input, context: dialogue.map((d) => d.text).join(' '), cm: cfg.chatMedia };
+    const suggestions = cfg.chatMedia ? withPhotoChip(cleaned, chipCtx) : cleaned;
+    if (cfg.chatMedia && suggestions.includes(cfg.chatMedia.photoChip) && !cleaned.includes(cfg.chatMedia.photoChip)) hs.lastPhotoChipTurn = hs.stats.totalTurns;
     hs.lastSuggestions = suggestions;
 
     const beats = [...consumeVoiceCue(hs, heroine, [...(narration ? [{ type: 'narration', text: narration }] : []), ...dialogue.map((d) => ({ type: 'line', who: d.who, text: d.text }))], aff.crossed), ...mediaBeats];
@@ -484,17 +543,18 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
       sceneTag,
       moodTag,
       affection: { ...aff, reasons },
-      stage: stageResult(stageBefore, hs, aff),
+      stage: stageRes,
       heartEvents,
       episode,
       cold,
       tension,
       choicePoint,
       surprise,
+      social: socialEvent,
       mood: play.mood ? { id: play.mood.id, name: play.mood.name } : null,
       pending: publicChoice(currentPending(hs)),
       media: mediaFor(save, heroineId, { sceneTag, mood: moodTag, seed: `turn|${hs.stats.totalTurns}` }),
-      debug: { tokens, included, parseSource: parsed.source },
+      debug: { tokens, included, parseSource: parsed.source, ...(socialDebug ? { social: socialDebug } : {}) },
       balance: gate.balance(save),
     };
   }
@@ -648,11 +708,13 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     if (opt.memory) hs.bible.facts = pushCapped(hs.bible.facts, [truncate(opt.memory, 40)], cfg.story.bibleListMax);
     if (p.source === 'heart') hs.events[p.id] = { done: true, option: opt.id };
     const stageBefore = stageIndexFor(hs.affection, stages);
-    let d = clamp(Math.round(opt.affection || 0), -MAX_CHOICE_AFFECTION, MAX_CHOICE_AFFECTION);
+    const cap = p.source === 'social' ? cfg.social?.maxChoiceAffection ?? MAX_CHOICE_AFFECTION : MAX_CHOICE_AFFECTION;
+    let d = clamp(Math.round(opt.affection || 0), -cap, cap);
     d = coldScale(d, hs, tcfg);
     if (d > 0) d = Math.min(d, Math.max(0, cfg.affection.dailyGainCap - hs.daily.gained));
     const aff = applyAffection(hs, d, cfg.affection);
     if (hs.episode.scriptId) hs.episode.gained = (hs.episode.gained || 0) + aff.delta;
+    if (social && p.source === 'social') social.applyChoice(save, heroine, opt);
     let cold = { state: isCold(hs) ? 'active' : 'none' };
     if (opt.warm && isCold(hs)) {
       endCold(hs);
@@ -673,7 +735,9 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
       if (ev?.outcome === 'complete') episode = await closeScripted(hs, heroine, story, identity, (msgs, meta) => llm.ask(msgs, { ...meta, heroine, hs, story, identity }), '');
     }
     const endings = story?.endings?.length ? checkEndings(save, story.id) : [];
-    return { ok: true, source: p.source, id: p.id, option: { id: opt.id, label: opt.label, flag: opt.flag || null }, beats, affection: aff, stage: stageResult(stageBefore, hs, aff), heartEvents, cold, episode, endings, pending: publicChoice(currentPending(hs)) };
+    const stageRes = stageResult(stageBefore, hs, aff);
+    if (social) social.snapshot(save, heroineId, hs, milestoneOf({ stage: stageRes, heartEvents, endings }));
+    return { ok: true, source: p.source, id: p.id, option: { id: opt.id, label: opt.label, flag: opt.flag || null }, beats, affection: aff, stage: stageRes, heartEvents, cold, episode, endings, pending: publicChoice(currentPending(hs)) };
   }
 
   /** The pending choice the UI should show (or null). */

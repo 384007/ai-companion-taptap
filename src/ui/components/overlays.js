@@ -60,10 +60,18 @@ export function modal({ title, body, actions = [{ label: '好的', kind: 'gold',
   });
 }
 
-export function sheet(title, content) {
-  const s = el('div', { class: 'sheet' }, el('div', { class: 'grab' }), el('div', { class: 'sheet-title', text: title }), content);
-  const { close } = mountOverlay(s);
-  return { close };
+/**
+ * Bottom sheet. Tapping the backdrop outside it closes it. `closeButton: true` adds an explicit ×
+ * in the header (the media viewer, whose content can fill the whole sheet, always has one).
+ */
+export function sheet(title, content, { closeButton = false, onClose } = {}) {
+  let close = () => {};
+  const done = () => (close(), onClose?.());
+  const x = closeButton ? el('button', { class: 'sheet-close', type: 'button', 'aria-label': '关闭', on: { click: (e) => (e.stopPropagation?.(), done()) } }, icon('close')) : null;
+  const s = el('div', { class: 'sheet' }, el('div', { class: 'grab' }), el('div', { class: 'sheet-title', text: title }), x, content);
+  const m = mountOverlay(s, { onDismiss: onClose });
+  close = m.close;
+  return { close: done, root: s, overlay: m.ov };
 }
 
 /** Full-screen stage-up celebration. Resolves on tap (or after a while). */

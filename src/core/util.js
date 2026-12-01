@@ -10,6 +10,18 @@ export function dayKey(ts = Date.now()) {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
+/** Whole local calendar days from day key `from` to day key `to` (0 when either is missing). */
+export function daysBetween(from, to) {
+  const parse = (k) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(k || ''));
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() : NaN;
+  };
+  const a = parse(from);
+  const b = parse(to);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
+  return Math.round((b - a) / 86400000);
+}
+
 /** FNV-1a 32-bit string hash. */
 export function hashStr(s) {
   let h = 0x811c9dc5;

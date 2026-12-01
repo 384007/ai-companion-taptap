@@ -8,9 +8,12 @@
  * Library selection reuses the supplement-3 rules unchanged: the hint picks the scene tag(s), then
  * pickSceneMedia() applies scene tag + mood preference + unlock availability. No match = no photo.
  */
-import { SCENE_HINT_WORDS } from '../data/scenes.js';
+import { SCENE_HINT_WORDS, SCENES } from '../data/scenes.js';
 import { isMediaAvailable, pickSceneMedia } from './media.js';
 import { hashStr, seededRandom } from '../core/util.js';
+
+/** Scene keywords that name a place (2+ characters; single characters like 花 / 家 match too much). */
+const SCENE_TEXT_WORDS = [...new Set(Object.values(SCENES).flatMap((s) => s.keywords || []).filter((k) => k.length >= 2))];
 
 const STOP = new Set(['a', 'an', 'the', 'at', 'in', 'on', 'of', 'with', 'my', 'her', 'his', 'me', 'you', 'your', 'and', 'to', 'for', 'from', 'is', 'just', 'some', 'by', 'near', 'photo', 'picture', 'pic', 'selfie', 'shot', 'image', 'she', 'i']);
 const stem = (w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
@@ -80,16 +83,57 @@ export function wantsPhoto(text) {
 }
 
 /**
- * Suggestion chip「让她发张照片」: added to a set of 2-3 model suggestions (never to an empty or
- * single set) from turn `chipMinTurns`, every `chipEvery` turns, not within `chipEvery` turns of
- * her last photo, and never right after the player asked for one. Replaces the 3rd chip.
+ * Does this bit of conversation reference something worth a photo — a photo itself, a place she
+ * could be, or a thing she could show? Words: config `chatMedia.chipContextWords` plus every scene
+ * keyword (data/scenes.js).
  */
-export function withPhotoChip(list, { totalTurns, lastPhotoTurn, input = '', cm }) {
+export function photoWorthy(text, words = []) {
+  const t = String(text ?? '');
+  if (!t.trim()) return false;
+  return [...words, ...SCENE_TEXT_WORDS].some((w) => w && t.includes(w));
+}
+
+/**
+ * Suggestion chip「让她发张照片」, never right after the player asked for one, and replacing the 3rd
+ * chip when there are three. Two ways in:
+ *   scheduled  — with 2-3 model suggestions, from turn `chipMinTurns`, every `chipEvery` turns, not
+ *                within `chipEvery` turns of her last photo;
+ *   contextual — the player's line or her reply references photos / places / objects
+ *                (photoWorthy): with 1-3 suggestions, at least `chipContextGap` turns after her last
+ *                photo and after the chip was last offered.
+ */
+export function withPhotoChip(list, { totalTurns, lastPhotoTurn, lastChipTurn, input = '', context = '', cm }) {
   const chip = cm?.enabled === false ? '' : String(cm?.photoChip || '').trim();
-  if (!chip || list.length < 2 || list.includes(chip) || wantsPhoto(input)) return list;
+  if (!chip || !list.length || list.includes(chip) || wantsPhoto(input)) return list;
+  const gap = Math.max(1, cm.chipContextGap ?? 3);
+  const since = (t) => (Number.isFinite(t) ? totalTurns - t : Infinity);
+  if (cm.chipContext !== false && photoWorthy(`${input} ${context}`, cm.chipContextWords || []) && since(lastPhotoTurn) >= gap && since(lastChipTurn) >= gap) return [...list.slice(0, 2), chip];
+  if (list.length < 2) return list;
   const min = Math.max(1, cm.chipMinTurns ?? 3);
   const every = Math.max(1, cm.chipEvery ?? 5);
   if (totalTurns < min || (totalTurns - min) % every !== 0) return list;
   if (Number.isFinite(lastPhotoTurn) && totalTurns - lastPhotoTurn < every) return list;
   return [...list.slice(0, 2), chip];
+}
+
+/**
+ * The photo she promised in a reply, in the same turn: resolves with the photo beat when the live
+ * request settles within `waitMs` (null when it failed), or with null after `waitMs` — then the
+ * late photo is handed to `onLate` when it arrives. `onSlow` fires once if the photo was not ready
+ * immediately (the UI shows a small "正在拍照…" hint). Never rejects.
+ */
+export async function awaitPromisedPhoto(pending, { waitMs = 8000, wait, onSlow, onLate } = {}) {
+  if (!pending) return null;
+  const NOT_YET = Symbol('not-yet');
+  const safe = Promise.resolve(pending).catch(() => null);
+  let beat = await Promise.race([safe, wait(0).then(() => NOT_YET)]);
+  if (beat === NOT_YET) {
+    onSlow?.();
+    beat = await Promise.race([safe, wait(waitMs).then(() => NOT_YET)]);
+  }
+  if (beat === NOT_YET) {
+    safe.then((late) => late && onLate?.(late));
+    return null;
+  }
+  return beat || null;
 }

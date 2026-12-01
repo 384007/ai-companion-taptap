@@ -23,6 +23,7 @@ import { MAX_INPUT_CHARS } from '../../story/engine.js';
 import { EV } from '../../core/eventBus.js';
 import { openMediaViewer } from '../components/mediaViewer.js';
 import { createMediaBubble } from '../components/mediaMessage.js';
+import { awaitPromisedPhoto } from '../../story/chatMedia.js';
 
 export function storyScreen(ctx, { id, storyId }) {
   const { cfg, save, engine, turns } = ctx;
@@ -83,19 +84,29 @@ export function storyScreen(ctx, { id, storyId }) {
 
   let busy = true;
   let left = false;
-  // live photos arrive after the reply, like a chat message; shown as soon as the screen is idle
+  // live photos: requested as soon as the reply arrives. The photo she promised is shown in the
+  // same turn, right after her reply and before anything else the turn causes (episode card,
+  // scenes), when it is ready within chatMedia.inlineWaitMs; a slower one arrives later, like a
+  // chat message, as soon as the screen is idle.
   const mediaQueue = [];
-  function awaitLivePhoto(req) {
-    if (!req) return;
-    engine
-      .deliverPhoto(save, id, req)
-      .then((beat) => {
-        if (!beat || left) return;
+  function requestLivePhoto(req) {
+    return req ? engine.deliverPhoto(save, id, req).catch(() => null) : null;
+  }
+  async function showPromisedPhoto(pending) {
+    const beat = await awaitPromisedPhoto(pending, {
+      waitMs: cfg.chatMedia?.inlineWaitMs ?? 8000,
+      wait,
+      onSlow: () => toast(`${heroine.name}正在拍照…`, 1800),
+      onLate: (late) => {
+        if (left) return;
         ctx.persist();
-        mediaQueue.push(beat);
+        mediaQueue.push(late);
         drainMedia();
-      })
-      .catch(() => {});
+      },
+    });
+    if (!beat || left) return;
+    ctx.persist();
+    await play([beat]);
   }
   async function drainMedia() {
     if (busy || left || choicePanel.open || !mediaQueue.length) return;
@@ -237,10 +248,11 @@ export function storyScreen(ctx, { id, storyId }) {
       return lock(false);
     }
     ctx.persist();
-    awaitLivePhoto(res.photoRequest);
+    const photo = requestLivePhoto(res.photoRequest);
     if (res.affection) refreshHud(before);
     else refreshHud();
     await play(res.beats, { sceneTag: res.sceneTag, moodTag: res.moodTag, status: res.status, media: res.media });
+    await showPromisedPhoto(photo);
     await handleOutcome(res);
     chips.set(res.suggestions);
     lock(false);
@@ -300,6 +312,7 @@ export function storyScreen(ctx, { id, storyId }) {
       toast(el('span', {}, '意外事件 ·', el('b', { text: `「${res.surprise.title}」` })));
       await play(res.surprise.beats);
     }
+    if (res.social) await playSocial(res.social);
     for (const end of res.endings || []) {
       await waitTapOnDialog();
       await endingCard({ rarity: end.rarity, rarityLabel: RARITY_LABEL[end.rarity], title: end.title, summary: end.summary });
@@ -310,6 +323,19 @@ export function storyScreen(ctx, { id, storyId }) {
       toast(el('span', {}, `${end.rarity} 结局已收录至回忆相册：`, el('b', { text: `「${end.title}」` })));
       await play([{ type: 'narration', text: '—— 结局达成。你们的故事仍会继续。——' }]);
     }
+  }
+
+  /**
+   * Social circle (supplement 6): probing, a jealousy scene, a confrontation or an encounter. The
+   * blocking choice (story mode) is offered here; nothing in it can lock or end the story.
+   */
+  async function playSocial(ev, { tap = true } = {}) {
+    if (!ev?.beats?.length) return;
+    if (tap) await waitTapOnDialog();
+    const label = { scene: '小插曲', confront: '摊牌', encounter: '偶遇' }[ev.kind];
+    if (label) toast(el('span', {}, `${label} ·`, el('b', { text: ev.kind === 'encounter' && ev.withName ? `「${ev.withName}」` : `「${ev.title}」` })));
+    await play(ev.beats);
+    if (ev.choice) await offerChoice(ev.choice);
   }
 
   /**
@@ -445,6 +471,10 @@ export function storyScreen(ctx, { id, storyId }) {
       }
       if (intro.kind === 'greeting' && intro.bonus) toast(el('span', {}, '每日问候 · 获得 ', el('b', { text: `${intro.bonus}` }), ' 次对话机会'));
       if (intro.mood) toast(el('span', {}, `${heroine.name}今天：`, el('b', { text: intro.mood.name })));
+      if (intro.social) {
+        await playSocial({ ...intro.social, choice: null }); // the choice is offered below with the other pending ones
+        refreshHud();
+      }
       refreshHud();
       chips.set(intro.suggestions);
       lock(false);

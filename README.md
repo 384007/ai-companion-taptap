@@ -39,7 +39,7 @@ src/
     eventBus.js             pub/sub (EV.* event names)
     store.js                observable state container
     save.js                 versioned save system + migration runner, corrupt-save backup
-    schema.js               save schema v4 + MIGRATIONS chain (v1 -> v2 -> v3 -> v4)
+    schema.js               save schema v5 + MIGRATIONS chain (v1 -> v2 -> v3 -> v4 -> v5)
     util.js                 day keys, seeded RNG, hashing, capped lists
   net/                      V2 online layer
     auth.js                 AuthProvider interface, anonymous UUID provider, TapTap login stub
@@ -272,13 +272,25 @@ Supplement 5. Code: `story/chatMedia.js` (rules), `net/chatPhotos.js` (live serv
 
 **Library photos.** The hint's English words pick scene tags (the tag's own words plus `SCENE_HINT_WORDS` in `data/scenes.js`). Then the supplement-3 `pickSceneMedia` runs unchanged on those tags: scene tag, mood preferred, unlock rules applied. No match means no photo. A sent photo is recorded on the heroine's turn (`turn.media[]`) and collects `gallery` entries like a scene photo does.
 
-**Live photos.** The turn returns `photoRequest` and the text plays first. The story screen calls `engine.deliverPhoto`, which goes through `backend.fetchChatPhoto` to `POST {gateway}/v1/chat-photo`, using the same base URL and Bearer token as the other gateway calls plus `X-Player-Id`. When the photo arrives it shows up as her next message as soon as the screen is idle. A `429 daily_cap`, or a success with `remaining: 0`, stops live requests for the rest of the local day. Every failure is silent.
+**Live photos.** The turn returns `photoRequest` and the text plays first. The story screen calls `engine.deliverPhoto`, which goes through `backend.fetchChatPhoto` to `POST {gateway}/v1/chat-photo`, using the same base URL and Bearer token as the other gateway calls plus `X-Player-Id`. The request starts as soon as the reply arrives; after her reply has played, the screen waits up to `chatMedia.inlineWaitMs` (8 s) so the promised photo lands in the same turn, before anything else the turn causes (episode card, next opening). A slower photo arrives later as her next message, as soon as the screen is idle. A `429 daily_cap`, or a success with `remaining: 0`, stops live requests for the rest of the local day. Every failure is silent.
 
 **Mock mode.** The mock backend answers `{ substitute: true }`. The engine then sends a library photo for the hint, else one for the current scene, else any available photo of hers, else her portrait (the existing placeholder). No gateway call is made. The mock responder answers photo intent (照片 / 自拍 / 发张 / photo / selfie …) with a `live` photo field.
 
-**Suggestion chip.** 「让她发张照片」 (`chatMedia.photoChip`) is added to a set of 2-3 model suggestions from turn 3, then every 5 turns. It is skipped within 5 turns of her last photo and right after the player asked for one. Tapping it sends the text as an ordinary turn, which spends a turn.
+**Suggestion chip.** 「让她发张照片」 (`chatMedia.photoChip`) is added to a set of 2-3 model suggestions from turn 3, then every 5 turns, skipped within 5 turns of her last photo. It is also added (to 1-3 suggestions) whenever the player's line or her reply mentions photos, places or objects (`chatMedia.chipContextWords` plus every 2+ character scene keyword), at least `chipContextGap` (3) turns after her last photo and after the chip was last offered. Never right after the player asked for a photo. Tapping it sends the text as an ordinary turn, which spends a turn.
 
-**Rendering.** A `photo` or `video` beat shows a rounded media bubble in the dialog box under her nameplate, and a compact one in 对话记录. Tapping the bubble opens the media viewer and does not advance the dialog. Videos show their poster with a play mark and play in a plain player with the same settings as the media library (`controlslist="nodownload noremoteplayback"`, `disablepictureinpicture`). There is no badge on media and no download or export entry, and the image takes no long-press. The page-level AI label is unchanged.
+**Rendering.** A `photo` or `video` beat shows a rounded media bubble in the dialog box under her nameplate, and a compact one in 对话记录. Tapping the bubble opens the media viewer and does not advance the dialog. The viewer closes with the × in its header, a tap on the backdrop, or a tap beside the photo. Videos show their poster with a play mark and play in a plain player with the same settings as the media library (`controlslist="nodownload noremoteplayback"`, `disablepictureinpicture`). There is no badge on media and no download or export entry, and the image takes no long-press. The page-level AI label is unchanged.
+
+## Social circle and jealousy（多女主社交圈）
+
+Supplement 6. Code: `data/social.js` (data pack), `story/socialGraph.js`, `story/jealousy.js`, `story/social.js`; config: `social` in `config.js`. Wired in `main.js`; the engine runs without it when not passed (tests' `makeEngine` default).
+
+- **Graph.** Undirected edges `{ a, b, note, closeness }` plus a vague label per heroine（"投行的人"）. A new heroine joins by data only: an entry in a pack, or `heroine.social = { label, links: [{ with, note, closeness }] }` on her module / remote registry entry.
+- **Ledger.** `save.social` (schema v5, migrated from v4 with snapshots seeded from existing threads, cloud-synced with the save): per heroine stage, affection, latest milestone (name + time), jealousy 0-100, plus bookkeeping (armed tiers, seen milestones, mentions, carry-over). A line writes its snapshot on every turn / choice; a line reads the global snapshot when it opens.
+- **Awareness.** She reacts to another woman only through a direct edge, one hop of gossip via a mutual friend, a mention (engine: full name in the input; model: validated `mention` field), or an encounter. What she perceives is vague text, never numbers.
+- **Jealousy.** Milestone perception +15..30 (closeness × milestone weight; only from stage 熟悉), soothing −10 / exclusive date −18 / commitment −25 (keywords or scene choices), decay 8 per game day (local calendar day). The reply's `jealousyDelta` is clamped to ±10 and ignored on a turn where an engine event already changed it. Tiers 30 / 60 / 85 fire once per upward crossing, then the value falls back to that tier's floor; a tier re-arms below its threshold. 30: she probes in her next reply. 60: a written jealousy scene with a blocking choice (good: affection up, jealousy down; bad: −5..−10 and a short cold period). 85: an encounter if possible, else a confrontation scene. Scenes that fire on a busy turn wait for the next quiet one.
+- **Encounters.** Two connected heroines both at stage ≥2, one of them at jealousy ≥60: scripted at 85, otherwise a seeded 30% roll on a quiet turn; 3-day cooldown per pair. Three-way scene, options 坦诚 / 圆场 / 偏向她 / 偏向另一位; the other heroine's affection change and coldness are carried over and applied when her line opens.
+- **Prompt.** Each turn adds a compact block: rivals directly connected to her that the player has progress with (name + note + vague status), second-hand news (gossip unnamed), her tier and last trigger, a tone guard. Nothing is injected when there is nothing to say.
+- Story mode gets scenes and encounters; character mode (free chat) shares the ledger, prompt slice and scene beats but never queues choices. Nothing locks a line or deletes data.
 
 ## Story mode
 

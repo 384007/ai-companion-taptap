@@ -170,7 +170,7 @@ export default [
     delete v3.lastStoryId;
     delete v3.updatedAt;
     const { data, steps } = migrate(v3, SAVE_VERSION, MIGRATIONS);
-    assert.deepEqual(steps, ['v3->v4']);
+    assert.deepEqual(steps, ['v3->v4', 'v4->v5']); // v5 (supplement 6) adds the social ledger on top
     assert.equal(data.updatedAt, 1234);
     assert.deepEqual(data.stories, {});
     assert.equal(data.lastStoryId, '');

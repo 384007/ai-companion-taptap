@@ -7,6 +7,8 @@ import { createLLM } from '../src/llm/index.js';
 import { HEROINES } from '../src/data/heroines/index.js';
 import { STORIES } from '../src/data/stories/index.js';
 import { createRegistry } from '../src/story/registry.js';
+import { createSocialSystem } from '../src/story/social.js';
+import { SOCIAL_CIRCLE } from '../src/data/social.js';
 
 export const T0 = new Date(2026, 10, 30, 10, 0, 0).getTime(); // local 2026-11-30 10:00
 export const DAY = 24 * 3600 * 1000;
@@ -29,13 +31,20 @@ export function bundledRegistry(opts = {}) {
 }
 
 /** Full engine in mock mode (or with a custom llm). */
-export function makeEngine({ cfg = testConfig(), llm, now = makeClock(), turns, registry = bundledRegistry(), getMedia, chatPhotos } = {}) {
+export function makeEngine({ cfg = testConfig(), llm, now = makeClock(), turns, registry = bundledRegistry(), getMedia, chatPhotos, social = null } = {}) {
   const wallet = createWallet(cfg.economy, { now });
   const filters = createFilters(cfg.compliance);
   const theLlm = llm || createLLM(cfg, { mockLatencyMs: 0 });
-  const engine = createStoryEngine({ cfg, llm: theLlm, wallet, turns, filters, getHeroine: registry.getHeroine, getStory: registry.getStory, now, getMedia, chatPhotos });
+  // social: true -> the shipped social circle (supplement 6); an object -> that system; null -> off
+  const sys = social === true ? makeSocial({ cfg, registry, now }) : social;
+  const engine = createStoryEngine({ cfg, llm: theLlm, wallet, turns, filters, getHeroine: registry.getHeroine, getStory: registry.getStory, now, getMedia, chatPhotos, social: sys });
   const save = createDefaultSave(now());
-  return { cfg, wallet, filters, engine, save, now, llm: theLlm, registry };
+  return { cfg, wallet, filters, engine, save, now, llm: theLlm, registry, social: sys };
+}
+
+/** The social system over the shipped circle (data/social.js) and a registry. */
+export function makeSocial({ cfg = testConfig(), registry = bundledRegistry(), now = makeClock(), packs = [SOCIAL_CIRCLE] } = {}) {
+  return createSocialSystem({ cfg: cfg.social, packs, heroines: registry.heroines, getHeroine: registry.getHeroine, stages: cfg.affection.stages, affectionCfg: cfg.affection, now });
 }
 
 /** Manually driven setTimeout/clearTimeout for debounce tests. */
@@ -132,6 +141,16 @@ export function installFakeDom() {
       this.children = [];
       this._text = '';
       this.append(...nodes);
+    }
+    insertBefore(n, ref) {
+      n.parentNode = this;
+      const i = ref ? this.children.indexOf(ref) : -1;
+      if (i < 0) this.children.push(n);
+      else this.children.splice(i, 0, n);
+    }
+    remove() {
+      if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((c) => c !== this);
+      this.parentNode = null;
     }
     addEventListener(type, fn) {
       (this.listeners[type] ||= []).push(fn);
