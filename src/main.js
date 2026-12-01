@@ -160,6 +160,11 @@ ctx.ready = onlineBoot().catch((err) => {
 
 const root = document.getElementById('app');
 initOverlays(root);
+// no in-game image download / export: no "save image" context menu anywhere in the game
+// (text fields keep theirs, for paste)
+root.addEventListener('contextmenu', (e) => {
+  if (!e.target?.closest?.('input, textarea')) e.preventDefault();
+});
 const app = createApp(root, ctx, {
   splash: splashScreen,
   home: homeScreen,

@@ -97,9 +97,9 @@ export function galleryScreen(ctx, params = {}) {
   function openViewer(e, h) {
     const body =
       e.kind === 'video'
-        ? el('video', { src: e.url, poster: e.poster || undefined, controls: true, playsinline: true, autoplay: true, muted: true })
+        ? el('video', { src: e.url, poster: e.poster || undefined, controls: true, playsinline: true, autoplay: true, muted: true, controlslist: 'nodownload noremoteplayback', disablepictureinpicture: true })
         : el('div', { class: 'scene', style: { position: 'absolute', inset: '0', backgroundImage: getScene(e.scene).gradient } });
-    const box = el('div', { class: 'media-viewer' }, body, el('div', { class: 'cap', text: e.title || h.name }), el('div', { class: 'ai-badge', style: { top: '10px', right: '10px' }, text: cfg.compliance.aiLabel }));
+    const box = el('div', { class: 'media-viewer' }, body, el('div', { class: 'cap', text: e.title || h.name }));
     if (e.kind === 'photo') lazyImage(box, e.url);
     sheet('相 册', el('div', { style: { padding: '0 20px 22px', display: 'flex', justifyContent: 'center' } }, box));
   }
@@ -117,7 +117,6 @@ export function galleryScreen(ctx, params = {}) {
           el('div', { class: 'shade' }),
           el('span', { class: 'rarity-badge', text: e.rarity }),
           el('div', { class: 'cap' }, el('div', { class: 'k', text: `${RARITY_LABEL[e.rarity]} · 《${st.title}》` }), el('div', { class: 't', text: got ? e.title : '？？？' }), el('div', { class: 's', text: got ? e.summary : endingRequirement(e, { stages, heroine: h }) })),
-          got ? el('div', { class: 'ai-badge', text: cfg.compliance.aiLabel }) : null,
         );
         if (got) card.addEventListener('click', () => ctx.nav('recollect', { id: h.id, storyId: st.id, endingId: e.id, back: { ...params } }, { dir: 'fade' }));
         cards.push(card);
@@ -151,7 +150,6 @@ export function galleryScreen(ctx, params = {}) {
           open
             ? el('div', { class: 'cap' }, el('div', { class: 'k', text: it.kind === 'opening' ? 'PROLOGUE' : `HEART · ${stages[it.stage].name}` }), el('div', { class: 't', text: it.title }))
             : el('div', { class: 'lock' }, icon('lock'), el('div', { text: it.requirement }), el('div', { text: '解锁' })),
-          open ? el('div', { class: 'ai-badge', text: cfg.compliance.aiLabel }) : null,
         );
         if (open) tile.addEventListener('click', () => ctx.nav('recollect', { id: hid, itemId: it.id, back: { ...params } }, { dir: 'fade' }));
         return tile;

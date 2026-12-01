@@ -21,7 +21,7 @@ export function storyCard(ctx, story, { onOpen } = {}) {
   return el(
     'button',
     { class: `story-card st-${prog.state}`, 'aria-label': `${story.title}，${h.name}，${state}`, on: { click: () => onOpen?.(story) } },
-    el('div', { class: 'cover' }, createPortrait(h, { srcs: [story.cover, h.portrait, h.portraitFallback] }), el('div', { class: 'shade' }), el('div', { class: 'ai-badge', text: cfg.compliance.aiLabel }), el('span', { class: `state chip${prog.state === 'playing' || comp.cleared ? ' gold' : ''}`, text: state }), prog.state !== 'new' ? el('span', { class: 'comp', text: `${comp.pct}%` }) : null),
+    el('div', { class: 'cover' }, createPortrait(h, { srcs: [story.cover, h.portrait, h.portraitFallback] }), el('div', { class: 'shade' }), el('span', { class: `state chip${prog.state === 'playing' || comp.cleared ? ' gold' : ''}`, text: state }), prog.state !== 'new' ? el('span', { class: 'comp', text: `${comp.pct}%` }) : null),
     el(
       'div',
       { class: 'meta' },

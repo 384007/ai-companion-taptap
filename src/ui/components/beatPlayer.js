@@ -9,7 +9,8 @@ export function createDialogBox({ aiLabel }) {
   const nameplate = el('div', { class: 'nameplate hide' });
   const text = el('div', { class: 'text narration' });
   const next = el('div', { class: 'next' }, icon('next'));
-  const badge = aiLabel ? el('div', { class: 'ai-badge', text: aiLabel }) : null;
+  // the one UI-level AI label of the story/chat interface: a small line in the dialog's corner
+  const badge = aiLabel ? el('div', { class: 'ai-note', text: aiLabel }) : null;
   // slim in-world status header (date · time · weather · location), story mode only
   const status = el('div', { class: 'status-line hide', 'aria-label': '当前时间、天气与地点' });
   const root = el('div', { class: 'dialog', role: 'button', 'aria-label': '对话框，轻触继续' }, nameplate, badge, status, text, next);

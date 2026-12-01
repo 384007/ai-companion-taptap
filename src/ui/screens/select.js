@@ -30,7 +30,6 @@ export function selectScreen(ctx) {
       createPortrait(h),
       el('div', { class: 'shade' }),
       el('div', { class: 'no', text: `No.${String(h.no).padStart(2, '0')}` }),
-      el('div', { class: 'ai-badge', text: cfg.compliance.aiLabel }),
       el(
         'div',
         { class: 'info', style: { textAlign: 'left' } },

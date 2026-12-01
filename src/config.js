@@ -135,7 +135,14 @@ const DEFAULTS = {
   },
 
   compliance: {
-    aiLabel: 'AI生成',
+    /**
+     * AI labelling (owner decision): small UI-level labels only — one "AI 生成内容" line in a corner
+     * of the story/chat interface, the first-open notice (splash) and the store-page declaration.
+     * No visible mark on images; implicit metadata labels stay in the served files (the client never
+     * re-encodes images) and there is no in-game image download / export.
+     */
+    aiLabel: 'AI 生成内容',
+    storeDeclaration: '本游戏包含由人工智能生成的内容（角色对话、剧情与图像）。所有角色均为虚构的成年人，与现实人物无关。',
     aiDisclaimer: '本作角色及对话内容均由人工智能生成，所有角色均为虚构的成年人，与现实人物无关。',
     restReminderMinutes: [60, 120],
     /** Replace with the platform-supplied lists at packaging time. Matching is case-insensitive substring. */

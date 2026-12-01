@@ -71,7 +71,7 @@ export function storyScreen(ctx, { id, storyId }) {
     input.placeholder = actionMode ? '描述你的动作，如：递给她一杯热茶' : `对${heroine.name}说点什么…`;
   });
 
-  const root = el('div', { class: `story${s.ambientMotion ? ' alive' : ''}` }, stage.root, topbar, hud, el('div', { class: 'ai-badge stage-label', text: cfg.compliance.aiLabel }), el('div', { class: 'spacer' }), dialog.root, choicePanel.root, chips.root, inputbar);
+  const root = el('div', { class: `story${s.ambientMotion ? ' alive' : ''}` }, stage.root, topbar, hud, el('div', { class: 'spacer' }), dialog.root, choicePanel.root, chips.root, inputbar);
 
   let busy = true;
   const msPerChar = () => cfg.ui.textSpeeds[s.textSpeed] ?? cfg.ui.textSpeeds.normal;

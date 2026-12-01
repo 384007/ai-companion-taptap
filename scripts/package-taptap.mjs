@@ -27,5 +27,9 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(game, { recursive: true });
 cpSync(dist, game, { recursive: true });
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-writeFileSync(join(out, 'manifest.json'), JSON.stringify({ name: '恋爱练习生', version: pkg.version, entry: 'game/index.html', orientation: 'portrait', builtAt: new Date().toISOString() }, null, 2));
+const { DEFAULTS } = await import(new URL('../src/config.js', import.meta.url).href);
+const declaration = DEFAULTS.compliance.storeDeclaration;
+// store-page AI declaration: carried in the manifest and as a text file for the TapTap listing
+writeFileSync(join(out, 'manifest.json'), JSON.stringify({ name: '恋爱练习生', version: pkg.version, entry: 'game/index.html', orientation: 'portrait', aiContentDeclaration: declaration, builtAt: new Date().toISOString() }, null, 2));
+writeFileSync(join(out, 'STORE_AI_DECLARATION.txt'), `${declaration}\n`);
 console.log('TapTap H5 package ->', game);

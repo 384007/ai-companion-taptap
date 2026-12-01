@@ -33,7 +33,6 @@ export function profileScreen(ctx, { id, from, storyId }) {
         createPortrait(h),
         el('div', { class: 'shade' }),
         el('div', { class: 'header' }, el('button', { class: 'icon-btn', 'aria-label': '返回', on: { click: back } }, icon('back')), el('div', { class: 'grow' })),
-        el('div', { class: 'ai-badge', text: cfg.compliance.aiLabel }),
         el(
           'div',
           { class: 'id' },
