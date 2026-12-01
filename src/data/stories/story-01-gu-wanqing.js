@@ -9,6 +9,7 @@ export default {
   id: 'harbour-lights',
   heroineId: 'gu-wanqing',
   no: 1,
+  season: '第一季', // version / season label shown on the shelf
   title: '维港不夜城',
   hook: '她替所有人体面，却没人问她累不累。',
   cover: 'assets/stories/story-01.webp',

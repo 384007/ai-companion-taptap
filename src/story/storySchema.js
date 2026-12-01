@@ -101,6 +101,7 @@ export function validateStory(s, { getHeroine, stages } = {}) {
     }
   }
   if (s.cover !== undefined && s.cover !== '' && !SAFE_IMAGE.test(String(s.cover))) errs.push('cover must be an https URL or an assets/ path');
+  for (const k of ['season', 'version']) if (s[k] !== undefined && (typeof s[k] !== 'string' || !s[k] || s[k].length > 16)) errs.push(`${k} must be a label of 1-16 chars`);
   if (s.defaultNickname !== undefined && String(s.defaultNickname).length > 8) errs.push('defaultNickname max 8 chars');
   return errs;
 }

@@ -15,6 +15,7 @@ export default {
     '原本是大厂UI设计师，二十四岁那年因为过劳住院，出院后辞职，用全部积蓄开了这家店。店里每一束花都是她清晨去花市亲手挑的。她总在治愈别人，却很少说起自己那段低谷。',
   theme: { from: '#2b2024', to: '#d4a0a8', accent: '#ffd9df' },
   portrait: 'assets/heroines/char-08.webp',
+  avatar: 'assets/heroines/char-08-avatar.webp', // the bundle ships only portrait + avatar; all other media is remote (photos/videos)
 
   voice: {
     style: '语气软糯，爱用叠词和语气词（“呀”“嘛”），会用花语来表达心情；生气时也只是鼓起脸，不会说重话。',
@@ -57,7 +58,7 @@ export default {
   ],
   heartEvents: [
     {
-      id: 'h1', stage: 1, title: '你的专属杯', sceneTag: 'flower_cafe', image: 'assets/heroines/char-08-h1.webp',
+      id: 'h1', stage: 1, title: '你的专属杯', sceneTag: 'flower_cafe', media: 'su-tang-h1',
       beats: [
         n('你点单时，她从柜台下面拿出一只手绘的杯子，杯身上画着一只歪歪扭扭的小猫。'),
         h('这是……你的专属杯。我画了好久的。'),
@@ -65,7 +66,7 @@ export default {
       ],
     },
     {
-      id: 'h2', stage: 2, title: '向日葵的花语', sceneTag: 'park_day', image: 'assets/heroines/char-08-h2.webp',
+      id: 'h2', stage: 2, title: '向日葵的花语', sceneTag: 'park_day', media: 'su-tang-h2',
       beats: [
         n('午后的公园，她抱着一大束向日葵，从花后面探出脑袋。'),
         h('你知道向日葵的花语是什么吗？'),
@@ -73,7 +74,7 @@ export default {
       ],
     },
     {
-      id: 'h3', stage: 3, title: '低谷', sceneTag: 'rain_street', image: 'assets/heroines/char-08-h3.webp',
+      id: 'h3', stage: 3, title: '低谷', sceneTag: 'rain_street', media: 'su-tang-h3',
       beats: [
         n('雨夜打烊后，她没有开灯，只点了一支小蜡烛。'),
         h('我以前生过一场病，不是身体上的。那段时间，每天都不想醒过来。'),
@@ -82,7 +83,7 @@ export default {
       ],
     },
     {
-      id: 'h4', stage: 4, title: '只为你开的店', sceneTag: 'flower_cafe', image: 'assets/heroines/char-08-h4.webp',
+      id: 'h4', stage: 4, title: '只为你开的店', sceneTag: 'flower_cafe', media: 'su-tang-h4',
       beats: [
         n('打烊后的店里，所有的花都换成了同一种：你第一次来时，她送你的白色洋桔梗。'),
         h('今天不营业。只招待一位客人。'),

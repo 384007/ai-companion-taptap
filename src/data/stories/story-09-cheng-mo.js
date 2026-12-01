@@ -9,6 +9,7 @@ export default {
   id: 'lobby-at-one',
   heroineId: 'cheng-mo',
   no: 9,
+  season: '第一季', // version / season label shown on the shelf
   title: '凌晨一点的大堂',
   hook: '凌晨一点的一碗热粥，是她给你的第一份“特别服务”。',
   cover: 'assets/stories/story-09.webp',

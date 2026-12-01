@@ -10,6 +10,7 @@ import { overallCompletion } from '../../story/gallery.js';
 import { storyCompletion } from '../../story/completion.js';
 import { checkIn, checkinPreview } from '../../economy/checkin.js';
 import { toast } from '../components/overlays.js';
+import { shelfGroups, shelfFilters, seasonLabel } from '../../story/shelf.js';
 
 export function storyCard(ctx, story, { onOpen } = {}) {
   const { cfg, save } = ctx;
@@ -24,7 +25,7 @@ export function storyCard(ctx, story, { onOpen } = {}) {
     el(
       'div',
       { class: 'meta' },
-      el('div', { class: 'title serif', text: story.title }),
+      el('div', { class: 'title serif' }, story.title, seasonLabel(story) ? el('span', { class: 'season-tag', text: seasonLabel(story) }) : null),
       el('div', { class: 'hook', text: story.hook }),
       el('div', { class: 'tags' }, (story.tags || []).slice(0, 3).map((t) => el('span', { class: 'tag', text: t }))),
       el(
@@ -39,7 +40,11 @@ export function storyCard(ctx, story, { onOpen } = {}) {
   );
 }
 
-export function homeScreen(ctx) {
+/**
+ * Home = story shelf, grouped by heroine. "全部" shows one section per heroine (a horizontal row
+ * when she has several stories / seasons); a heroine chip filters to her stories as a list.
+ */
+export function homeScreen(ctx, params = {}) {
   const { cfg, save } = ctx;
   const stories = ctx.stories;
   const overall = overallCompletion(ctx.heroines, save, cfg.affection.stages);
@@ -75,6 +80,34 @@ export function homeScreen(ctx) {
     renderCheck(checkinPreview(save, cfg.economy));
   });
 
+  // grouping + heroine filter
+  let filter = ctx.getHeroine(params.heroineId) ? params.heroineId : null;
+  const filters = shelfFilters(stories, ctx.heroines);
+  const filterBar = el('div', { class: 'shelf-filters', role: 'tablist' });
+  const shelfBody = el('div', { class: 'shelf-grid' });
+  const avatar = (h) => el('div', { class: 'av' }, createPortrait(h, { small: true, srcs: [h.avatar, h.portrait, h.portraitFallback] }));
+  function renderShelf() {
+    filterBar.replaceChildren(
+      ...[{ id: null, name: '全部', count: stories.length }, ...filters].map((f) =>
+        el('button', { class: `chip${f.id === filter ? ' on' : ''}`, role: 'tab', 'aria-selected': String(f.id === filter), text: f.id ? `${f.name} ${f.count}` : `全部 ${f.count}`, on: { click: () => ((filter = f.id), renderShelf()) } }),
+      ),
+    );
+    const groups = shelfGroups(stories, ctx.heroines, { heroineId: filter });
+    shelfBody.replaceChildren(
+      ...groups.map((g) => {
+        const many = g.stories.length > 1;
+        const cards = g.stories.map((st) => storyCard(ctx, st, { onOpen: open }));
+        return el(
+          'section',
+          { class: 'shelf-group' },
+          el('div', { class: 'g-head' }, avatar(g.heroine), el('div', {}, el('div', { class: 'nm', text: g.heroine.name }), el('div', { class: 'ct', text: `${g.stories.length} 个故事` })), many && !filter ? el('button', { class: 'more', text: '全部 ›', on: { click: () => ((filter = g.heroine.id), renderShelf()) } }) : null),
+          many && !filter ? el('div', { class: 'shelf-row' }, cards) : el('div', { class: 'shelf-grid' }, cards),
+        );
+      }),
+    );
+  }
+  renderShelf();
+
   const root = el(
     'div',
     { class: 'home' },
@@ -86,7 +119,8 @@ export function homeScreen(ctx) {
       el('button', { class: 'icon-btn', 'aria-label': '设置', on: { click: () => ctx.nav('settings', { from: 'home' }) } }, icon('gear')),
     ),
     createTabs(ctx, 'home'),
-    el('div', { class: 'scroll shelf', style: { flex: '1' } }, checkBtn, cont, el('div', { class: 'shelf-grid' }, stories.map((s) => storyCard(ctx, s, { onOpen: open })))),
+    filterBar,
+    el('div', { class: 'scroll shelf', style: { flex: '1' } }, checkBtn, cont, shelfBody),
   );
   return { el: root };
 }

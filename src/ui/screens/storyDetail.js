@@ -11,6 +11,7 @@ import { resolveIdentity } from '../../story/identity.js';
 import { introsOf, introOf } from '../../story/intros.js';
 import { storyCompletion } from '../../story/completion.js';
 import { mainEpisodes } from '../../story/scripted.js';
+import { seasonLabel } from '../../story/shelf.js';
 import { RARITY_LABEL, endingRequirement, endingReached } from '../../story/endings.js';
 
 /** Placeholder identity for the preview before the player has chosen one. */
@@ -107,7 +108,7 @@ export function storyDetailScreen(ctx, { storyId }) {
           'div',
           { class: 'id' },
           el('div', { class: 'eyebrow', text: `STORY · ${h.pinyin || h.name}` }),
-          el('div', { class: 'title-l', style: { marginTop: '6px' }, text: story.title }),
+          el('div', { class: 'title-l', style: { marginTop: '6px' } }, story.title, seasonLabel(story) ? el('span', { class: 'season-tag', text: seasonLabel(story) }) : null),
           el('div', { class: 'serif hookline', text: story.hook }),
           el('div', { class: 'tags' }, story.tags.map((t) => el('span', { class: 'chip', text: t })), (() => {
             const c = storyCompletion(save, story, h);
@@ -142,7 +143,7 @@ export function storyDetailScreen(ctx, { storyId }) {
         el(
           'button',
           { class: 'cast glass', 'aria-label': `查看${h.name}的档案`, on: { click: () => ctx.nav('profile', { id: h.id, from: 'storyDetail', storyId: story.id }) } },
-          el('div', { class: 'av' }, createPortrait(h, { small: true })),
+          el('div', { class: 'av' }, createPortrait(h, { small: true, srcs: [h.avatar, h.portrait, h.portraitFallback] })),
           el(
             'div',
             { class: 'info' },

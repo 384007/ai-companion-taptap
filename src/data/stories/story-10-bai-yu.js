@@ -9,6 +9,7 @@ export default {
   id: 'unexpected-guest',
   heroineId: 'bai-yu',
   no: 10,
+  season: '第一季', // version / season label shown on the shelf
   title: '意外嘉宾',
   hook: '你闯进了她的取景框，也闯进了她的下班时间。',
   cover: 'assets/stories/story-10.webp',

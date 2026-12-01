@@ -15,6 +15,7 @@ export default {
     '出身普通家庭，靠奖学金在伦敦读完传播学。二十六岁临危受命处理一场品牌舆论危机，一战成名。习惯照顾所有人的情绪，却很少有人问过她累不累。独居在半山一间看得见海的公寓。',
   theme: { from: '#2a1f35', to: '#b98b5e', accent: '#e9c99a' },
   portrait: 'assets/heroines/char-01.webp',
+  avatar: 'assets/heroines/char-01-avatar.webp', // the bundle ships only portrait + avatar; all other media is remote (photos/videos)
 
   voice: {
     style: '语速不快，措辞讲究，常用温和的反问把话题递回给对方；偶尔一句轻描淡写的玩笑。很少说“我”，更常说“我们”。',
@@ -56,7 +57,7 @@ export default {
   ],
   heartEvents: [
     {
-      id: 'h1', stage: 1, title: '便签上的字', sceneTag: 'office_night', image: 'assets/heroines/char-01-h1.webp',
+      id: 'h1', stage: 1, title: '便签上的字', sceneTag: 'office_night', media: 'gu-wanqing-h1',
       beats: [
         n('深夜的写字楼只剩她的办公室亮着灯。你送来的那杯热可可，杯套上贴着一张便签：“别忘了吃饭。”'),
         h('……这张便签，我可以留着吗？'),
@@ -65,7 +66,7 @@ export default {
       ],
     },
     {
-      id: 'h2', stage: 2, title: '雨夜的外套', sceneTag: 'rain_street', image: 'assets/heroines/char-01-h2.webp',
+      id: 'h2', stage: 2, title: '雨夜的外套', sceneTag: 'rain_street', media: 'gu-wanqing-h2',
       beats: [
         n('活动结束时下起了暴雨。她站在屋檐下，高跟鞋和礼服都不适合奔跑。你把外套撑在两人头顶。'),
         h('你知道吗，我计划过一百种活动的雨天预案，却没给自己准备过一把伞。'),
@@ -74,7 +75,7 @@ export default {
       ],
     },
     {
-      id: 'h3', stage: 3, title: '三年前的真相', sceneTag: 'seaside', image: 'assets/heroines/char-01-h3.webp',
+      id: 'h3', stage: 3, title: '三年前的真相', sceneTag: 'seaside', media: 'gu-wanqing-h3',
       beats: [
         n('半山下的海堤，凌晨的风有点凉。她第一次没有化妆，眼睛里有灯塔的光。'),
         h('三年前那件事，大家都说我力挽狂澜。其实那个错误的决定……不是我做的。'),
@@ -83,7 +84,7 @@ export default {
       ],
     },
     {
-      id: 'h4', stage: 4, title: '只属于我们的发布会', sceneTag: 'hk_rooftop', image: 'assets/heroines/char-01-h4.webp',
+      id: 'h4', stage: 4, title: '只属于我们的发布会', sceneTag: 'hk_rooftop', media: 'gu-wanqing-h4',
       beats: [
         n('还是那座天台。没有宾客，没有音乐，只有两杯酒和她亲手布置的一串小灯。'),
         h('我办过上百场发布会，这一场最简单，嘉宾只有一位。'),

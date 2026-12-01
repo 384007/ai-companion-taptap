@@ -8,6 +8,24 @@ import { RARITY_LABEL, endingRequirement, endingReached } from '../../story/endi
 import { introOf } from '../../story/intros.js';
 import { resolveIdentity, fillBeats } from '../../story/identity.js';
 import { storyCompletion } from '../../story/completion.js';
+import { unlockContext, isMediaUnlocked, mediaCompletion, mediaRequirement } from '../../story/media.js';
+import { firstLoadable } from '../components/portrait.js';
+import { sheet } from '../components/overlays.js';
+
+/** Load a tile's image only when it scrolls into view (100+ tiles per heroine is normal). */
+const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver((list) => list.forEach((en) => en.isIntersecting && (io.unobserve(en.target), en.target.__load?.())), { rootMargin: '200px' }) : null;
+function lazyImage(tile, url) {
+  tile.__load = async () => {
+    const src = await firstLoadable([url]);
+    if (!src) return;
+    const img = el('img', { alt: '', draggable: 'false', decoding: 'async' });
+    img.src = src;
+    tile.append(img);
+    requestAnimationFrame(() => img.classList.add('loaded'));
+  };
+  if (io) io.observe(tile);
+  else tile.__load();
+}
 
 /** Where the gallery's back button goes, by the screen that opened it. */
 function backTarget(params) {
@@ -37,12 +55,54 @@ export function galleryScreen(ctx, params = {}) {
 
   const chips = heroines.map((h) => {
     const c = heroineCompletion(h, heroineUnlocks(save, h.id), stages);
-    const chip = el('button', { class: 'gal-h', 'aria-label': h.name, on: { click: () => select(h.id) } }, el('div', { class: 'av' }, createPortrait(h, { small: true })), el('div', { class: 'nm', text: h.name }), el('div', { class: 'pc', text: `${c.pct}%` }));
+    const chip = el('button', { class: 'gal-h', 'aria-label': h.name, on: { click: () => select(h.id) } }, el('div', { class: 'av' }, createPortrait(h, { small: true, srcs: [h.avatar, h.portrait, h.portraitFallback] })), el('div', { class: 'nm', text: h.name }), el('div', { class: 'pc', text: `${c.pct}%` }));
     chip.dataset.id = h.id;
     return chip;
   });
   const grid = el('div', { class: 'gal-grid' });
   const endWrap = el('div', { class: 'gal-endings' });
+  const mediaWrap = el('div', { class: 'gal-endings' });
+
+  /** Her media library: photos then videos, locked / unlocked, with completion %. */
+  function renderMedia(h) {
+    const lib = ctx.media.get(h.id);
+    const mctx = unlockContext(save, h.id, stages);
+    const endingTitle = (eid) => ctx.storiesForHeroine(h.id).flatMap((st) => st.endings || []).find((e) => e.id === eid)?.title;
+    if (!lib.size) {
+      mediaWrap.replaceChildren(el('div', { class: 'gal-sub', text: '相 册' }), el('div', { class: 'faint', style: { fontSize: '12px' }, text: ctx.media.loaded(h.id) ? '她的相册还是空的。' : '相册加载中…' }));
+      return;
+    }
+    const c = mediaCompletion(lib, mctx);
+    const tiles = [...lib.photos, ...lib.videos].map((e) => {
+      const open = isMediaUnlocked(e, mctx);
+      const tile = el(
+        'button',
+        { class: `m-tile${open ? '' : ' locked'}`, 'aria-label': open ? e.title || e.id : '未解锁' },
+        el('div', { class: 'scene', style: { backgroundImage: getScene(e.scene).gradient } }),
+        open ? null : el('div', { class: 'lk' }, icon('lock'), el('div', { text: mediaRequirement(e, { stages, heroine: h, endingTitle }) })),
+        e.kind === 'video' ? el('span', { class: 'vid', text: 'VIDEO' }) : null,
+      );
+      if (open) {
+        lazyImage(tile, e.kind === 'video' ? e.poster || '' : e.url);
+        tile.addEventListener('click', () => openViewer(e, h));
+      }
+      return tile;
+    });
+    mediaWrap.replaceChildren(
+      el('div', { class: 'gal-media-head' }, el('span', { class: 'gal-sub', text: '相 册' }), el('span', { class: 'faint', text: `写真 ${c.photos.got}/${c.photos.total} · 视频 ${c.videos.got}/${c.videos.total} · ${c.pct}%` })),
+      el('div', { class: 'gal-media' }, tiles),
+    );
+  }
+
+  function openViewer(e, h) {
+    const body =
+      e.kind === 'video'
+        ? el('video', { src: e.url, poster: e.poster || undefined, controls: true, playsinline: true, autoplay: true, muted: true })
+        : el('div', { class: 'scene', style: { position: 'absolute', inset: '0', backgroundImage: getScene(e.scene).gradient } });
+    const box = el('div', { class: 'media-viewer' }, body, el('div', { class: 'cap', text: e.title || h.name }), el('div', { class: 'ai-badge', style: { top: '10px', right: '10px' }, text: cfg.compliance.aiLabel }));
+    if (e.kind === 'photo') lazyImage(box, e.url);
+    sheet('相 册', el('div', { style: { padding: '0 20px 22px', display: 'flex', justifyContent: 'center' } }, box));
+  }
 
   /** Ending cards of every story of this heroine. */
   function renderEndings(h) {
@@ -75,9 +135,11 @@ export function galleryScreen(ctx, params = {}) {
     chips.forEach((c) => c.classList.toggle('on', c.dataset.id === hid));
     const h = ctx.getHeroine(hid);
     renderEndings(h);
+    renderMedia(h);
+    if (!ctx.media.loaded(hid)) ctx.media.load(hid).then(() => selected === hid && renderMedia(h));
     const hs = heroineUnlocks(save, hid);
     grid.replaceChildren(
-      ...galleryItems(h, stages).map((it, i) => {
+      ...galleryItems(h, stages, (mid) => ctx.media.get(hid).byId.get(mid)).map((it, i) => {
         const open = isUnlocked(hs, it.id);
         const sc = getScene(it.sceneTag);
         const tile = el(
@@ -107,6 +169,7 @@ export function galleryScreen(ctx, params = {}) {
       el('div', { class: 'gal-summary glass' }, ring(overall.pct), el('div', {}, el('div', { class: 'pct gold-text', text: `${overall.pct}%` }), el('div', { class: 'faint', style: { fontSize: '12px', letterSpacing: '.1em' }, text: `总收集 ${overall.got} / ${overall.total} · 已解锁的回忆可随时重温` }))),
       el('div', { class: 'gal-heroines' }, chips),
       grid,
+      mediaWrap,
       endWrap,
     ),
   );
@@ -129,7 +192,7 @@ export function recollectScreen(ctx, { id, itemId, storyId, endingId, back = {} 
     const e = st.endings.find((x) => x.id === endingId);
     const who = resolveIdentity(st, save.stories?.[st.id]?.identity);
     it = { title: `${e.rarity} · ${e.title}`, sceneTag: e.sceneTag || introOf(st)?.sceneTag, image: h.portrait, beats: fillBeats(e.beats, who) };
-  } else it = galleryItems(h, cfg.affection.stages).find((x) => x.id === itemId);
+  } else it = galleryItems(h, cfg.affection.stages, (mid) => ctx.media.get(id).byId.get(mid)).find((x) => x.id === itemId);
   const stage = createStage(h, { sceneTag: it.sceneTag, particles: save.settings.particles, ambient: save.settings.ambientMotion, figureSrcs: [it.image, h.portrait, h.portraitFallback] });
   const dialog = createDialogBox({ aiLabel: cfg.compliance.aiLabel });
   const exit = () => ctx.nav('gallery', { ...back, id: back.id || id }, { dir: 'back' });

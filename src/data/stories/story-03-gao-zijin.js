@@ -9,6 +9,7 @@ export default {
   id: 'hundred-and-first-swing',
   heroineId: 'gao-zijin',
   no: 3,
+  season: '第一季', // version / season label shown on the shelf
   title: '第一百零一杆',
   hook: '十杆之约，赌注是一杯冰美式，和她的不甘心。',
   cover: 'assets/stories/story-03.webp',

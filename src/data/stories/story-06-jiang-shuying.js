@@ -9,6 +9,7 @@ export default {
   id: 'blank-space',
   heroineId: 'jiang-shuying',
   no: 6,
+  season: '第一季', // version / season label shown on the shelf
   title: '留白',
   hook: '大多数人在这幅画前只停四秒，你停了一分钟。',
   cover: 'assets/stories/story-06.webp',

@@ -9,6 +9,7 @@ export default {
   id: 'ten-minute-makeover',
   heroineId: 'lin-xiaoman',
   no: 5,
+  season: '第一季', // version / season label shown on the shelf
   title: '十分钟改造计划',
   hook: '十分钟改造，改变的可能不只是你的衬衫。',
   cover: 'assets/stories/story-05.webp',

@@ -9,6 +9,7 @@ export default {
   id: 'objection-sustained',
   heroineId: 'fang-yiyuan',
   no: 4,
+  season: '第一季', // version / season label shown on the shelf
   title: '异议成立',
   hook: '嘴上不饶人的合伙人，心软的样子只给你看。',
   cover: 'assets/stories/story-04.webp',

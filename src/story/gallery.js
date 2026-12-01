@@ -1,6 +1,10 @@
 /** Gallery / recollection: scripted scenes per heroine, unlock tracking and completion %. */
 
-export function galleryItems(heroine, stages) {
+/**
+ * @param {(id:string)=>object|null} [resolveMedia]  library lookup: heart events reference media ids
+ *   (`ev.media`); the legacy `ev.image` path is still honoured.
+ */
+export function galleryItems(heroine, stages, resolveMedia = null) {
   const items = [
     {
       id: `${heroine.id}:opening`,
@@ -19,7 +23,8 @@ export function galleryItems(heroine, stages) {
       stage: ev.stage,
       title: ev.title,
       sceneTag: ev.sceneTag,
-      image: ev.image || heroine.portrait,
+      media: ev.media || null,
+      image: (ev.media && resolveMedia?.(ev.media)?.url) || ev.image || heroine.portrait,
       beats: ev.beats,
       requirement: `好感度达到 ${stages[ev.stage]?.min ?? '?'}「${stages[ev.stage]?.name ?? ''}」`,
     });

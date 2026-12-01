@@ -9,6 +9,7 @@ export default {
   id: 'sugar-and-flowers',
   heroineId: 'su-tang',
   no: 8,
+  season: '第一季', // version / season label shown on the shelf
   title: '糖与花',
   hook: '今天的花语是“重新开始”，她把第一枝送给了你。',
   cover: 'assets/stories/story-08.webp',

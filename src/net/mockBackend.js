@@ -16,6 +16,7 @@ export function createMockBackend({
   version = 'mock-1',
   remoteHeroines = [],
   remoteStories = [],
+  mediaFor = null, // (heroineId) => { photos, videos } — the sample library in mock mode
 } = {}) {
   let offline = false;
   const mem = { saves: {}, adRewards: {}, log: [] };
@@ -76,6 +77,11 @@ export function createMockBackend({
       st.saves[playerId] = structuredClone(save);
       store(st);
       return { ok: true, updatedAt: save.updatedAt };
+    },
+    async fetchMedia(heroineId) {
+      await gate('media');
+      const lib = mediaFor ? mediaFor(heroineId) : null;
+      return lib ? structuredClone(lib) : null;
     },
     async reportAdReward(playerId, placement) {
       await gate('adReward');

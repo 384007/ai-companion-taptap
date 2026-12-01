@@ -15,6 +15,7 @@ export default {
     '成都长大的火锅少女，大学学的是会计，却在毕业前一年偷偷转去学服装设计。没背景没人脉，从商场导购做起。她相信衣服能改变一个人的气场，也相信“小满”就是刚刚好的幸福。',
   theme: { from: '#2b1c2a', to: '#d08a8a', accent: '#ffc9b8' },
   portrait: 'assets/heroines/char-05.webp',
+  avatar: 'assets/heroines/char-05-avatar.webp', // the bundle ships only portrait + avatar; all other media is remote (photos/videos)
 
   voice: {
     style: '语速快，句子跳跃，爱用感叹号和流行语，偶尔冒一句四川话（“巴适”“要得”）。说到衣服会突然变得超专业。',
@@ -56,7 +57,7 @@ export default {
   ],
   heartEvents: [
     {
-      id: 'h1', stage: 1, title: '九十九分', sceneTag: 'mall_arcade', image: 'assets/heroines/char-05-h1.webp',
+      id: 'h1', stage: 1, title: '九十九分', sceneTag: 'mall_arcade', media: 'lin-xiaoman-h1',
       beats: [
         n('你换上她挑的那套衣服走出试衣间。她原本在刷手机，抬头的瞬间愣住了。'),
         h('……哇。'),
@@ -65,7 +66,7 @@ export default {
       ],
     },
     {
-      id: 'h2', stage: 2, title: '火锅店的辣', sceneTag: 'restaurant', image: 'assets/heroines/char-05-h2.webp',
+      id: 'h2', stage: 2, title: '火锅店的辣', sceneTag: 'restaurant', media: 'lin-xiaoman-h2',
       beats: [
         n('红油锅底翻滚着。她夹了一片毛肚放进你碗里，看你被辣得直喝水，笑得前仰后合。'),
         h('你这个战斗力不行哦！以后跟我混，我带你练！'),
@@ -73,7 +74,7 @@ export default {
       ],
     },
     {
-      id: 'h3', stage: 3, title: '那张表', sceneTag: 'home_evening', image: 'assets/heroines/char-05-h3.webp',
+      id: 'h3', stage: 3, title: '那张表', sceneTag: 'home_evening', media: 'lin-xiaoman-h3',
       beats: [
         n('她的公寓不大，衣架却挂满了。她把手机递给你，屏幕上是一张写满数字的表。'),
         h('我爸以前开服装厂，倒了。欠的钱，我在还。'),
@@ -82,7 +83,7 @@ export default {
       ],
     },
     {
-      id: 'h4', stage: 4, title: '“小满”开张', sceneTag: 'mall_arcade', image: 'assets/heroines/char-05-h4.webp',
+      id: 'h4', stage: 4, title: '“小满”开张', sceneTag: 'mall_arcade', media: 'lin-xiaoman-h4',
       beats: [
         n('小小的店面，招牌上写着手写体的“小满”。开张第一天，她拉着你站在门口。'),
         h('第一件商品不卖，送人。'),

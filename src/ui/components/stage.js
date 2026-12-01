@@ -30,6 +30,8 @@ export function createStage(heroine, { sceneTag, particles = true, ambient = tru
   const root = el('div', { class: 'stage' }, bgHost, fig, el('div', { class: 'vignette' }), canvas);
   let currentTag = null;
   let fx = null;
+  let currentMedia = ''; // url of the library photo on the figure layer ('' = portrait)
+  let videoEl = null;
 
   function setScene(tag) {
     if (!tag || tag === currentTag) return;
@@ -59,6 +61,38 @@ export function createStage(heroine, { sceneTag, particles = true, ambient = tru
     fig.classList.remove('out');
   }
 
+  /**
+   * Show a media-library entry on the figure layer. Photo: swapped in (portrait stays as the
+   * fallback while it loads / if it fails). Video: muted inline playback over the figure, removed
+   * when it ends or fails. null -> back to the portrait. Media is only requested when shown.
+   */
+  function clearVideo() {
+    if (!videoEl) return;
+    videoEl.pause?.();
+    videoEl.remove();
+    videoEl = null;
+  }
+  async function showMedia(entry) {
+    if (entry?.kind === 'video') {
+      clearVideo();
+      const v = el('video', { class: 'fig-video', muted: true, playsinline: true, autoplay: true, preload: 'auto', poster: entry.poster || undefined });
+      v.muted = true;
+      v.setAttribute('playsinline', '');
+      v.addEventListener('loadeddata', () => v.classList.add('loaded'), { once: true });
+      v.addEventListener('error', () => v === videoEl && clearVideo(), { once: true });
+      v.addEventListener('ended', () => v === videoEl && clearVideo(), { once: true });
+      v.src = entry.url;
+      videoEl = v;
+      fig.append(v);
+      return;
+    }
+    clearVideo();
+    const url = entry?.url || '';
+    if (url === currentMedia) return;
+    currentMedia = url;
+    await setFigure(url ? [url, heroine.portrait, heroine.portraitFallback] : [heroine.portrait, heroine.portraitFallback]);
+  }
+
   // parallax
   const onMove = (e) => {
     const r = root.getBoundingClientRect();
@@ -85,10 +119,12 @@ export function createStage(heroine, { sceneTag, particles = true, ambient = tru
     setScene,
     setMood,
     setFigure,
+    showMedia,
     get sceneTag() {
       return currentTag;
     },
     destroy() {
+      clearVideo();
       fx?.stop();
       globalThis.removeEventListener?.('deviceorientation', onTilt);
     },

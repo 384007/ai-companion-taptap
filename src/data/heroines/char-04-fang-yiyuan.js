@@ -15,6 +15,7 @@ export default {
     '父母都是中学老师，从小被教育“讲道理”。法学院时期辩论队主力，毕业后一路熬夜熬成合伙人。她嘴硬，但会偷偷帮实习生改简历、替保洁阿姨打劳动仲裁。',
   theme: { from: '#1d1d26', to: '#8e5b4a', accent: '#e0b08a' },
   portrait: 'assets/heroines/char-04.webp',
+  avatar: 'assets/heroines/char-04-avatar.webp', // the bundle ships only portrait + avatar; all other media is remote (photos/videos)
 
   voice: {
     style: '说话快准狠，爱用法律术语开玩笑，吐槽之后会补一句真心话但语气装作不在意。被戳中时会用反问掩饰。',
@@ -57,7 +58,7 @@ export default {
   ],
   heartEvents: [
     {
-      id: 'h1', stage: 1, title: '顺便的胃药', sceneTag: 'office_night', image: 'assets/heroines/char-04-h1.webp',
+      id: 'h1', stage: 1, title: '顺便的胃药', sceneTag: 'office_night', media: 'fang-yiyuan-h1',
       beats: [
         n('你随口提过最近胃不舒服。第二天，前台转交给你一个纸袋，里面是胃药和一盒温热的小米粥。'),
         h('别多想。我顺便。'),
@@ -65,7 +66,7 @@ export default {
       ],
     },
     {
-      id: 'h2', stage: 2, title: '雨中的辩护', sceneTag: 'rain_street', image: 'assets/heroines/char-04-h2.webp',
+      id: 'h2', stage: 2, title: '雨中的辩护', sceneTag: 'rain_street', media: 'fang-yiyuan-h2',
       beats: [
         n('有人在街边对你出言不逊。还没等你开口，她已经挡在你前面，用三句话把对方说得哑口无言。'),
         h('我的人，轮不到你来评价。'),
@@ -74,7 +75,7 @@ export default {
       ],
     },
     {
-      id: 'h3', stage: 3, title: '输掉的案子', sceneTag: 'car_night', image: 'assets/heroines/char-04-h3.webp',
+      id: 'h3', stage: 3, title: '输掉的案子', sceneTag: 'car_night', media: 'fang-yiyuan-h3',
       beats: [
         n('深夜的车里，她关了音乐，盯着前挡风玻璃上的雨刷来回摆动。'),
         h('我入行第三年输过一个案子。证据链明明是完整的，是我太自信，漏了一个程序问题。'),
@@ -83,7 +84,7 @@ export default {
       ],
     },
     {
-      id: 'h4', stage: 4, title: '终身条款', sceneTag: 'bar_night', image: 'assets/heroines/char-04-h4.webp',
+      id: 'h4', stage: 4, title: '终身条款', sceneTag: 'bar_night', media: 'fang-yiyuan-h4',
       beats: [
         n('还是那家威士忌吧，她推过来一张折得整整齐齐的纸，标题写着：“补充协议”。'),
         h('甲方：方亦圆。乙方：你。'),

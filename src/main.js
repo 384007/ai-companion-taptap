@@ -19,6 +19,8 @@ import { createCloudSync, replaceInPlace } from './net/cloudSync.js';
 import { createLLM } from './llm/index.js';
 import { createStoryEngine } from './story/engine.js';
 import { createRegistry } from './story/registry.js';
+import { createMediaLibrary } from './story/media.js';
+import { sampleLibrary } from './data/mediaSamples.js';
 import { validateHeroine } from './story/heroineSchema.js';
 import { validateStory } from './story/storySchema.js';
 import { createWallet } from './economy/wallet.js';
@@ -48,10 +50,11 @@ const stageCount = cfg.affection.stages.length;
 // 1. identity + backend
 const auth = createAuthProvider({ storage, key: cfg.backend.playerIdKey });
 const { playerId } = auth.initSync();
-const backend = createBackend(cfg, { getPlayerId: () => auth.getPlayerId(), storage });
-
 // 2. content registry
 const registry = createRegistry({ heroines: HEROINES, stories: STORIES, stageCount, stages: cfg.affection.stages, storage, cacheKey: cfg.backend.registryCacheKey });
+// mock backend: a small sample media library per heroine (live: GET /v1/heroines/{id}/media)
+const backend = createBackend(cfg, { getPlayerId: () => auth.getPlayerId(), storage, mediaFor: (hid) => sampleLibrary(registry.getHeroine(hid), registry.stories()) });
+const media = createMediaLibrary({ backend, getHeroine: registry.getHeroine });
 registry.loadCache();
 for (const h of HEROINES) {
   const errs = validateHeroine(h, stageCount);
@@ -81,7 +84,7 @@ const llm = createLLM(cfg, {
   headers: () => auth.headers(),
   onMeta: ({ turnsRemaining }) => turns.noteServerBalance(turnsRemaining),
 });
-const engine = createStoryEngine({ cfg, llm, wallet, turns, filters: createFilters(cfg.compliance), getHeroine: registry.getHeroine, getStory: registry.getStory });
+const engine = createStoryEngine({ cfg, llm, wallet, turns, filters: createFilters(cfg.compliance), getHeroine: registry.getHeroine, getStory: registry.getStory, getMedia: media.get });
 const sync = createCloudSync({ backend, getPlayerId: () => auth.getPlayerId(), saves, version: SAVE_VERSION, debounceMs: cfg.backend.saveDebounceMs, onStatus: (s) => bus.emit(EV.SYNC, s) });
 
 const SESSION_KEY = 'lalxs.session';
@@ -125,6 +128,7 @@ const ctx = {
   ads: createAdsProvider(cfg.economy),
   timer,
   registry,
+  media,
   backend,
   auth,
   playerId,

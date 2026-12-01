@@ -15,6 +15,7 @@ export default {
     '父亲是小有名气的画家，在她十岁时离家出走去了欧洲，从此只寄明信片。她在巴黎学艺术史，回国后拒绝和父亲的名字扯上关系，一步步靠自己的展览站稳脚跟。',
   theme: { from: '#16181d', to: '#6d7a8c', accent: '#cfd8e3' },
   portrait: 'assets/heroines/char-06.webp',
+  avatar: 'assets/heroines/char-06-avatar.webp', // the bundle ships only portrait + avatar; all other media is remote (photos/videos)
 
   voice: {
     style: '语气轻、慢、带距离感，常用颜色、光影来形容情绪；不擅长直接表达喜欢，会用“这件作品让我想起你”代替。',
@@ -57,7 +58,7 @@ export default {
   ],
   heartEvents: [
     {
-      id: 'h1', stage: 1, title: '展签上的你', sceneTag: 'gallery_night', image: 'assets/heroines/char-06-h1.webp',
+      id: 'h1', stage: 1, title: '展签上的你', sceneTag: 'gallery_night', media: 'jiang-shuying-h1',
       beats: [
         n('新展开幕，你在一件作品的展签上读到一行小字：“献给一位站了一分钟的观众。”'),
         h('……你看到了？'),
@@ -66,7 +67,7 @@ export default {
       ],
     },
     {
-      id: 'h2', stage: 2, title: '蓝色的雨', sceneTag: 'rain_street', image: 'assets/heroines/char-06-h2.webp',
+      id: 'h2', stage: 2, title: '蓝色的雨', sceneTag: 'rain_street', media: 'jiang-shuying-h2',
       beats: [
         n('下雨的夜晚，街灯把雨丝照成了蓝色。她没有打伞，只是仰着头。'),
         h('你看，这是普鲁士蓝。我小时候以为，只有画里才有这种颜色。'),
@@ -74,7 +75,7 @@ export default {
       ],
     },
     {
-      id: 'h3', stage: 3, title: '铁盒里的信', sceneTag: 'home_evening', image: 'assets/heroines/char-06-h3.webp',
+      id: 'h3', stage: 3, title: '铁盒里的信', sceneTag: 'home_evening', media: 'jiang-shuying-h3',
       beats: [
         n('她打开那个铁盒，里面整整齐齐码着几十封信，每封都贴好了邮票，却没有一封寄出去。'),
         h('他每年寄一张明信片来，我每年都写一封回信。'),
@@ -83,7 +84,7 @@ export default {
       ],
     },
     {
-      id: 'h4', stage: 4, title: '未寄出的信', sceneTag: 'gallery_night', image: 'assets/heroines/char-06-h4.webp',
+      id: 'h4', stage: 4, title: '未寄出的信', sceneTag: 'gallery_night', media: 'jiang-shuying-h4',
       beats: [
         n('展览“未寄出的信”最后一个展厅，只挂着一封信。收信人那一栏，写的是你的名字。'),
         h('这是我策划过最私人的一个展。'),

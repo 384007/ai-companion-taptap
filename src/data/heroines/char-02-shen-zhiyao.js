@@ -15,6 +15,7 @@ export default {
     '在外婆留下的老洋房里长大，童年大部分时间在阁楼书堆里度过。名校中文系毕业，拒绝了高薪的互联网offer，选择做编辑。周末替外婆守着那间半公开的私人藏书室，只接待预约的读者。',
   theme: { from: '#1f2420', to: '#8a7a5c', accent: '#d9c7a0' },
   portrait: 'assets/heroines/char-02.webp',
+  avatar: 'assets/heroines/char-02-avatar.webp', // the bundle ships only portrait + avatar; all other media is remote (photos/videos)
 
   voice: {
     style: '句子短，用词准确，喜欢引用书里的句子但从不卖弄；熟了以后会冷不丁冒出一句冷幽默。不喜欢的话题会直接沉默。',
@@ -56,7 +57,7 @@ export default {
   ],
   heartEvents: [
     {
-      id: 'h1', stage: 1, title: '画线的句子', sceneTag: 'old_library', image: 'assets/heroines/char-02-h1.webp',
+      id: 'h1', stage: 1, title: '画线的句子', sceneTag: 'old_library', media: 'shen-zhiyao-h1',
       beats: [
         n('你归还那本书时，她翻开内页，发现你在某一句下面轻轻画了一道铅笔线。'),
         h('……你在这里画线了。'),
@@ -65,7 +66,7 @@ export default {
       ],
     },
     {
-      id: 'h2', stage: 2, title: '同一把伞', sceneTag: 'rain_street', image: 'assets/heroines/char-02-h2.webp',
+      id: 'h2', stage: 2, title: '同一把伞', sceneTag: 'rain_street', media: 'shen-zhiyao-h2',
       beats: [
         n('雨下得很大。她撑着一把很旧的黑伞，伞骨有一根是歪的。'),
         h('伞很小。你……靠过来一点。'),
@@ -74,7 +75,7 @@ export default {
       ],
     },
     {
-      id: 'h3', stage: 3, title: '写给你的札记', sceneTag: 'home_evening', image: 'assets/heroines/char-02-h3.webp',
+      id: 'h3', stage: 3, title: '写给你的札记', sceneTag: 'home_evening', media: 'shen-zhiyao-h3',
       beats: [
         n('新一期“夜读札记”发表了。没有书评，只有一段很短的文字，写的是一个总在下午来藏书室的人。'),
         h('别看我。……那期是截稿前一晚写的，没来得及改。'),
@@ -82,7 +83,7 @@ export default {
       ],
     },
     {
-      id: 'h4', stage: 4, title: '第一章', sceneTag: 'old_library', image: 'assets/heroines/char-02-h4.webp',
+      id: 'h4', stage: 4, title: '第一章', sceneTag: 'old_library', media: 'shen-zhiyao-h4',
       beats: [
         n('她递给你一叠打印稿，封面只写着三个字：“第一章”。'),
         h('我的小说。终于开始写了。'),

@@ -29,11 +29,11 @@ export function bundledRegistry(opts = {}) {
 }
 
 /** Full engine in mock mode (or with a custom llm). */
-export function makeEngine({ cfg = testConfig(), llm, now = makeClock(), turns, registry = bundledRegistry() } = {}) {
+export function makeEngine({ cfg = testConfig(), llm, now = makeClock(), turns, registry = bundledRegistry(), getMedia } = {}) {
   const wallet = createWallet(cfg.economy, { now });
   const filters = createFilters(cfg.compliance);
   const theLlm = llm || createLLM(cfg, { mockLatencyMs: 0 });
-  const engine = createStoryEngine({ cfg, llm: theLlm, wallet, turns, filters, getHeroine: registry.getHeroine, getStory: registry.getStory, now });
+  const engine = createStoryEngine({ cfg, llm: theLlm, wallet, turns, filters, getHeroine: registry.getHeroine, getStory: registry.getStory, now, getMedia });
   const save = createDefaultSave(now());
   return { cfg, wallet, filters, engine, save, now, llm: theLlm, registry };
 }

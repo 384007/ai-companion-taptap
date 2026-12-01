@@ -9,6 +9,7 @@ export default {
   id: 'five-minute-sunset',
   heroineId: 'lu-mingzhu',
   no: 7,
+  season: '第一季', // version / season label shown on the shelf
   title: '五分钟的日落',
   hook: '迟到两分钟，换来她日程表外的五分钟。',
   cover: 'assets/stories/story-07.webp',

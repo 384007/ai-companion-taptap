@@ -7,6 +7,7 @@
  *     getSave(playerId): Promise<object | null>          // null when the server answers 404
  *     putSave(playerId, save, { keepalive? }): Promise<{ ok: true, updatedAt? }>
  *     reportAdReward(playerId, placement): Promise<{ ok, balance?, unsupported? }>
+ *     fetchMedia(heroineId): Promise<{ photos[], videos[] } | null>   // null = no endpoint / none
  *   }
  *
  * Errors are thrown as BackendError; `offline: true` marks network failures and timeouts.
@@ -43,6 +44,14 @@ export function createHttpBackend({ baseUrl, token = '', getPlayerId, fetchImpl 
       const res = await call('PUT', savePath(playerId), { body: save, keepalive });
       if (!res.ok) throw fail('putSave', res);
       return { ok: true, updatedAt: res.json?.updatedAt ?? save.updatedAt };
+    },
+    /** GET {base}/v1/heroines/{id}/media -> { photos, videos }; 404/405/501 = not provided. */
+    async fetchMedia(heroineId) {
+      const res = await call('GET', `v1/heroines/${encodeURIComponent(heroineId)}/media`);
+      if (res.status === 404 || res.status === 405 || res.status === 501) return null;
+      if (!res.ok) throw fail('media', res);
+      const v = res.json;
+      return v && typeof v === 'object' && (Array.isArray(v.photos) || Array.isArray(v.videos)) ? v : null;
     },
     async reportAdReward(playerId, placement) {
       const res = await call('POST', `v1/wallet/${encodeURIComponent(playerId)}/ad-reward`, { body: { placement, at: Date.now() } });

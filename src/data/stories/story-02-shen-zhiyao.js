@@ -9,6 +9,7 @@ export default {
   id: 'attic-library',
   heroineId: 'shen-zhiyao',
   no: 2,
+  season: '第一季', // version / season label shown on the shelf
   title: '梧桐深处的藏书室',
   hook: '一张被划掉名字的借书卡，藏着她不肯翻开的那一页。',
   cover: 'assets/stories/story-02.webp',

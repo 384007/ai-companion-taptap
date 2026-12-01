@@ -28,11 +28,12 @@ import { isCold, startCold, endCold, coldScale, updateCold, findTension } from '
 import { sessionMood, pickSurprise } from './mood.js';
 import { episodeById, scriptedEpisodes, scriptedEpisodeFields, evaluateEpisode, noteInput } from './scripted.js';
 import { clamp } from '../core/util.js';
+import { unlockContext, pickSceneMedia, pickGreetingVideo, markSeen } from './media.js';
 import { TURNS_EXHAUSTED } from '../llm/openaiProvider.js';
 
 export const MAX_INPUT_CHARS = 200;
 
-export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine, getStory = () => null, now = () => Date.now(), sessionId }) {
+export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine, getStory = () => null, now = () => Date.now(), sessionId, getMedia = () => null }) {
   const stages = cfg.affection.stages;
   const session = String(sessionId ?? now());
   const tcfg = cfg.tension;
@@ -83,6 +84,28 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
       if (!hs) hs = save.heroines[heroineId] = createHeroineSave(heroine, now());
     }
     return { heroine, story, hs };
+  }
+
+  /** Public shape of a media entry for results / the UI. */
+  const mediaView = (e) => (e ? { id: e.id, url: e.url, kind: e.kind, scene: e.scene, mood: e.mood || null, poster: e.poster || null, title: e.title || '' } : null);
+
+  /**
+   * Photo for a scene from her media library (scene tag + mood), or null -> the UI keeps the
+   * portrait. Showing it collects 'gallery' entries.
+   */
+  function mediaFor(save, heroineId, { sceneTag, mood, seed = '' } = {}) {
+    const lib = getMedia(heroineId);
+    if (!lib?.size) return null;
+    const e = pickSceneMedia(lib, { sceneTag, mood, ctx: unlockContext(save, heroineId, stages), seed: `${heroineId}|${seed}` });
+    if (e) markSeen(save, heroineId, e.id);
+    return mediaView(e);
+  }
+
+  /** A specific library entry by id (heart events, scripted beats), or null. */
+  function mediaById(save, heroineId, id) {
+    const e = id ? getMedia(heroineId)?.byId?.get(id) : null;
+    if (e) markSeen(save, heroineId, e.id);
+    return mediaView(e);
   }
 
   /** Stage behaviour prompt: story override > heroine override > config default. */
@@ -248,13 +271,20 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
         bonus,
         mood: mood ? { id: mood.id, name: mood.name } : null,
         pending,
+        media: mediaFor(save, heroineId, { sceneTag: hs.lastSceneTag, mood: 'happy', seed: `greet|${hs.daily.day}` }),
+        video: (() => {
+          const lib = getMedia(heroineId);
+          const v = lib?.size ? pickGreetingVideo(lib, { sceneTag: hs.lastSceneTag, ctx: unlockContext(save, heroineId, stages), seed: `${heroineId}|${hs.daily.day}` }) : null;
+          if (v) markSeen(save, heroineId, v.id);
+          return mediaView(v);
+        })(),
       };
     }
     const last = [...hs.turns].reverse().find((t) => t.role === 'heroine');
     const beats = last
       ? [...(last.narration ? [{ type: 'narration', text: last.narration }] : []), ...(last.dialogue || []).map((d) => ({ type: 'line', who: d.who, text: d.text }))]
       : [{ type: 'narration', text: `${heroine.name}还在原地，像是在等你开口。` }];
-    return { kind: 'resume', title: '', beats, sceneTag: hs.lastSceneTag, moodTag: hs.lastMoodTag, suggestions, status, pending };
+    return { kind: 'resume', title: '', beats, sceneTag: hs.lastSceneTag, moodTag: hs.lastMoodTag, suggestions, status, pending, media: mediaFor(save, heroineId, { sceneTag: hs.lastSceneTag, mood: hs.lastMoodTag, seed: `resume|${hs.stats.totalTurns}` }) };
   }
 
   function normalizeWho(who, heroine) {
@@ -371,7 +401,7 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     hs.stats.totalTurns += 1;
 
     // heart events (story mode: a scripted scene with a real choice that replaces free chat)
-    const heartEvents = triggerHeartEvents(hs, heroine, story, aff.crossed, identity);
+    const heartEvents = triggerHeartEvents(hs, heroine, story, aff.crossed, identity, save);
 
     // tension: jealousy / misunderstanding scenes from her data
     let tension = null;
@@ -447,6 +477,7 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
       surprise,
       mood: play.mood ? { id: play.mood.id, name: play.mood.name } : null,
       pending: publicChoice(currentPending(hs)),
+      media: mediaFor(save, heroineId, { sceneTag, mood: moodTag, seed: `turn|${hs.stats.totalTurns}` }),
       debug: { tokens, included, parseSource: parsed.source },
       balance: gate.balance(save),
     };
@@ -463,7 +494,7 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
   }
 
   /** Unlock heart events for crossed stages; in story mode queue their blocking choices. */
-  function triggerHeartEvents(hs, heroine, story, crossed, identity) {
+  function triggerHeartEvents(hs, heroine, story, crossed, identity, save = null) {
     const out = [];
     for (const idx of crossed) {
       for (const ev of (heroine.heartEvents || []).filter((e) => e.stage === idx)) {
@@ -474,7 +505,7 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
         if (def) pushPending(hs, makePending({ source: 'heart', id: ev.id, def, blocking: true }));
         else hs.events[ev.id] = { done: true };
         const beats = story ? filterBeats(fillBeats(ev.beats, identity), hs) : ev.beats;
-        out.push({ ...ev, beats, galleryId: id, stageName: stages[idx].name, behaviour: stages[idx].behaviour, choice: def ? { prompt: def.prompt, options: def.options.map((o) => ({ id: o.id, label: o.label })) } : null });
+        out.push({ ...ev, beats, mediaEntry: save && ev.media ? mediaById(save, heroine.id, ev.media) : null, galleryId: id, stageName: stages[idx].name, behaviour: stages[idx].behaviour, choice: def ? { prompt: def.prompt, options: def.options.map((o) => ({ id: o.id, label: o.label })) } : null });
       }
     }
     return out;
@@ -537,7 +568,7 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     hs.turns.push({ role: 'player', text: opt.label, ts, ep: hs.episode.index, choice: true });
     hs.turns.push({ role: 'heroine', text: beats.filter((b) => b.type === 'line').map((b) => b.text).join(' '), narration: beats.filter((b) => b.type === 'narration').map((b) => b.text).join(''), dialogue: beats.filter((b) => b.type === 'line').map((b) => ({ who: heroine.name, text: b.text })), sceneTag: hs.lastSceneTag, moodTag: hs.lastMoodTag, ts, ep: hs.episode.index });
     if (hs.turns.length > cfg.story.storedTurnsMax) hs.turns.splice(0, hs.turns.length - cfg.story.storedTurnsMax);
-    const heartEvents = triggerHeartEvents(hs, heroine, story, aff.crossed, identity);
+    const heartEvents = triggerHeartEvents(hs, heroine, story, aff.crossed, identity, save);
     let episode = null;
     if (story && hs.episode.scriptId) {
       const ev = evaluateEpisode(story, hs, cfg.story);
@@ -553,5 +584,5 @@ export function createStoryEngine({ cfg, llm, wallet, turns, filters, getHeroine
     return publicChoice(currentPending(hs));
   }
 
-  return { ensure, ensureStory, enter, sendTurn, choose, pendingChoice, setIdentity, setIntro, setPlayerNote, checkEndings, stageName, prologueBeats, identityOf, statusOf, playState, behaviourFor, turns: gate };
+  return { mediaFor, mediaById, ensure, ensureStory, enter, sendTurn, choose, pendingChoice, setIdentity, setIntro, setPlayerNote, checkEndings, stageName, prologueBeats, identityOf, statusOf, playState, behaviourFor, turns: gate };
 }

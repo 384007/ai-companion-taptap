@@ -112,21 +112,31 @@ export function storyScreen(ctx, { id, storyId }) {
     chips.setEnabled(!v);
   }
 
-  async function play(beats, { sceneTag, moodTag, status } = {}) {
+  /** Scene beats switch the background and pick a library photo; `media` ids show that entry. */
+  function onBeat(b) {
+    if (b.type === 'scene') {
+      stage.setScene(b.sceneTag);
+      stage.showMedia(b.media ? engine.mediaById(save, id, b.media) : engine.mediaFor(save, id, { sceneTag: b.sceneTag, mood: b.mood, seed: `beat|${b.sceneTag}` }));
+    } else if (b.media) stage.showMedia(engine.mediaById(save, id, b.media));
+  }
+
+  async function play(beats, { sceneTag, moodTag, status, media } = {}) {
+    if (media !== undefined) stage.showMedia(media);
     if (story && status !== undefined) dialog.setStatus(status?.text || '');
     if (sceneTag) stage.setScene(sceneTag);
     if (moodTag) stage.setMood(moodTag);
-    await dialog.play(beats, heroine, { msPerChar: msPerChar(), holdLast: true, onBeat: (b) => b.type === 'scene' && stage.setScene(b.sceneTag) });
+    await dialog.play(beats, heroine, { msPerChar: msPerChar(), holdLast: true, onBeat });
   }
 
   async function playHeartEvent(ev) {
     await celebrate({ stageName: ev.stageName, eventTitle: ev.title });
     const prevScene = stage.sceneTag;
     stage.setScene(ev.sceneTag);
-    await stage.setFigure([ev.image, heroine.portrait, heroine.portraitFallback]);
+    if (ev.mediaEntry?.kind === 'video') stage.showMedia(ev.mediaEntry);
+    else await stage.setFigure([ev.mediaEntry?.url || ev.image, heroine.portrait, heroine.portraitFallback]);
     await dialog.play(ev.beats, heroine, { msPerChar: msPerChar() });
     toast(el('span', {}, '已收录至回忆相册：', el('b', { text: `「${ev.title}」` })));
-    await stage.setFigure([heroine.portrait, heroine.portraitFallback]);
+    await stage.showMedia(null);
     stage.setScene(prevScene);
   }
 
@@ -200,7 +210,7 @@ export function storyScreen(ctx, { id, storyId }) {
     ctx.persist();
     if (res.affection) refreshHud(before);
     else refreshHud();
-    await play(res.beats, { sceneTag: res.sceneTag, moodTag: res.moodTag, status: res.status });
+    await play(res.beats, { sceneTag: res.sceneTag, moodTag: res.moodTag, status: res.status, media: res.media });
     await handleOutcome(res);
     chips.set(res.suggestions);
     lock(false);
@@ -378,6 +388,8 @@ export function storyScreen(ctx, { id, storyId }) {
   return {
     el: root,
     async onEnter() {
+      // lazy: fetch her media library entries the first time she is opened (bounded wait)
+      await Promise.race([ctx.media.load(id), wait(cfg.backend.timeoutMs)]);
       refreshHud();
       const g = ctx.wallet.refreshDaily(save.wallet);
       if (g.free && turns.authority === 'local') toast(el('span', {}, '今日免费次数 ', el('b', { text: `+${g.free}` })));
@@ -396,7 +408,8 @@ export function storyScreen(ctx, { id, storyId }) {
         } else if (intro.kind === 'greeting') {
           toast(el('span', {}, el('b', { text: '今日问候' }), ' · 今天第一次聊天额外 +', String(cfg.affection.dailyFirstChatBonus), ' 好感'));
         }
-        await play(intro.beats, { sceneTag: intro.sceneTag, moodTag: intro.moodTag, status: intro.status });
+        if (intro.video) stage.showMedia(intro.video); // daily greeting video, when her library has one
+        await play(intro.beats, { sceneTag: intro.sceneTag, moodTag: intro.moodTag, status: intro.status, ...(intro.video ? {} : { media: intro.media }) });
       }
       if (intro.kind === 'greeting' && intro.bonus) toast(el('span', {}, '每日问候 · 获得 ', el('b', { text: `${intro.bonus}` }), ' 次对话机会'));
       if (intro.mood) toast(el('span', {}, `${heroine.name}今天：`, el('b', { text: intro.mood.name })));

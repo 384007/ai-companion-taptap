@@ -15,6 +15,7 @@ export default {
     '从礼宾部实习生做起，十年间换过七座城市、五家酒店。她的家当只有两个行李箱，住在酒店顶层的员工套房里。她说服务的最高境界是“让客人感觉不到被服务”，她对自己的感情也一样克制。',
   theme: { from: '#1c1a17', to: '#9c8366', accent: '#e8d5b5' },
   portrait: 'assets/heroines/char-09.webp',
+  avatar: 'assets/heroines/char-09-avatar.webp', // the bundle ships only portrait + avatar; all other media is remote (photos/videos)
 
   voice: {
     style: '措辞得体，礼貌周到，几乎不用感叹号；关心藏在细节安排里而不是语言里。熟悉后偶尔会说出很直白的话，然后自己愣住。',
@@ -56,7 +57,7 @@ export default {
   ],
   heartEvents: [
     {
-      id: 'h1', stage: 1, title: '房间里的茉莉', sceneTag: 'hotel_lobby', image: 'assets/heroines/char-09-h1.webp',
+      id: 'h1', stage: 1, title: '房间里的茉莉', sceneTag: 'hotel_lobby', media: 'cheng-mo-h1',
       beats: [
         n('你随口说过喜欢茉莉花茶。回到房间时，桌上多了一壶刚泡好的茉莉花茶，和一张手写卡片。'),
         h('“您说过的话，我记下了。——程默”'),
@@ -65,7 +66,7 @@ export default {
       ],
     },
     {
-      id: 'h2', stage: 2, title: '改口', sceneTag: 'seaside', image: 'assets/heroines/char-09-h2.webp',
+      id: 'h2', stage: 2, title: '改口', sceneTag: 'seaside', media: 'cheng-mo-h2',
       beats: [
         n('海边的长椅上，她脱下了高跟鞋，赤脚踩在微凉的沙子上。'),
         h('您……'),
@@ -74,7 +75,7 @@ export default {
       ],
     },
     {
-      id: 'h3', stage: 3, title: '未拨出的电话', sceneTag: 'rain_street', image: 'assets/heroines/char-09-h3.webp',
+      id: 'h3', stage: 3, title: '未拨出的电话', sceneTag: 'rain_street', media: 'cheng-mo-h3',
       beats: [
         n('雨夜的员工通道外，她握着手机，屏幕上是那个备注为“妈”的号码。'),
         h('十年前我离开家那天，和她吵得很凶。那天正好是我生日。'),
@@ -83,7 +84,7 @@ export default {
       ],
     },
     {
-      id: 'h4', stage: 4, title: '不用退房的房间', sceneTag: 'hotel_lobby', image: 'assets/heroines/char-09-h4.webp',
+      id: 'h4', stage: 4, title: '不用退房的房间', sceneTag: 'hotel_lobby', media: 'cheng-mo-h4',
       beats: [
         n('她递给你一张房卡，房号是空白的，背面手写着一行字。'),
         h('我在酒店住了十年，每间房都要退。'),

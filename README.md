@@ -66,7 +66,9 @@ src/
     scripted.js             written episodes: goals, S/A/B rating, cold follow-ups
     tension.js              cold periods, jealousy / misunderstanding triggers
     mood.js                 per-session mood roll, surprise events
-    completion.js           per-story completion %, "cleared" 
+    completion.js           per-story completion %, "cleared"
+    media.js                per-heroine media library: entries, unlock rules, scene/mood selection, lazy loader
+    shelf.js                shelf grouping / filtering by heroine, season labels
     identity.js             nickname/role validation, defaults, {{nickname}}/{{role}} templating
     progress.js             shelf/profile progress summaries
     promptBuilder.js        persona card + story context + identity + story bible + summaries + recent turns under a token budget
@@ -81,6 +83,7 @@ src/
     heroines/char-XX-*.js   one module per heroine
     stories/index.js        story manifest (data layer)
     stories/story-XX-*.js   one module per story
+    mediaSamples.js         MOCK sample media library per heroine (served by the mock backend)
     scenes.js               scene tags -> name, image path, CSS gradient fallback, keywords
     beats.js                helpers for scripted beats
   economy/
@@ -132,6 +135,25 @@ splash ──(waits for online boot)──> home: story shelf ──> storyDetai
 | Saves | `core/save.js`, `core/schema.js`, `net/cloudSync.js` | Local cache in localStorage (in-memory fallback) plus the cloud copy. Migration chain. Unreadable or newer-version local saves are backed up to `lalxs.save.corrupt.<ts>`, never silently destroyed |
 | Story mode | `story/engine.js`, `data/stories/` | Per-story thread `save.stories[storyId]`, identity setup, scripted prologue, then free play. Character mode keeps its own thread `save.heroines[id]`. Gallery unlocks are the union of both |
 | Suggested replies | `parser.js`, `engine.js`, `ui/components/suggestions.js` | Optional `suggestions[]` from the LLM, cleaned by the engine (blocklist, no echo, max 3) and shown as chips. Tapping a chip sends it as the player's turn |
+
+## Media library and many stories
+
+**Library entries** are data: `{ id, url, kind: 'photo'|'video', scene, mood?, unlock, ref?, title?, poster?, use? }`.
+
+| `unlock` | Collected (unlocked in the gallery) when | Can appear in scenes |
+| --- | --- | --- |
+| `free` | always | yes |
+| `stage:N` | her best stage across story + character threads (or the peak stage reached) ≥ N | when unlocked |
+| `heart-event` (+ `ref`, or `heart-event:h2`) | that heart event was reached and, in story mode, its choice made | when unlocked |
+| `ending` (+ `ref`, or `ending:<id>`) | that ending was reached in any of her stories | when unlocked |
+| `gallery` | it has been shown in play once (`save.media[heroineId].seen`) | yes, this is how it is discovered |
+
+- **Sources and lazy loading.** The bundle ships only `portrait` and `avatar` per heroine; heroine modules carry no `photos`/`videos`. A library is the union of `photos[]`/`videos[]` on the heroine from the remote registry and `GET /v1/heroines/{id}/media`, fetched once the first time she is opened (story screen or gallery). Invalid entries are dropped; a later source wins per id. Images and videos are requested only when shown; gallery tiles load as they scroll into view, so 100+ entries per heroine is the normal case. No entry count is assumed anywhere.
+- **Scene system.** Every reply, resume, greeting and `{ type: 'scene' }` beat asks `engine.mediaFor` for a photo with the same scene tag, preferring the same mood (seeded, deterministic). If none exists, the portrait stays. A beat may name a specific entry with `media: '<id>'`. Heart events reference their art by id (`heartEvents[].media`, e.g. `su-tang-h1`), and the gallery tile resolves it. The daily greeting plays a `use: 'greeting'` video when her library has one (muted inline; it is removed silently if it fails).
+- **Gallery.** The gallery is grouped by heroine. Each heroine gets a 相册 section: photos then videos, locked tiles with the unlock hint, and per-heroine completion `写真 x/y · 视频 a/b · pct%`.
+- **Mock mode.** `data/mediaSamples.js` builds a small library per heroine from the existing scene art: one photo per scene she uses, one per heart event, one per ending, and one greeting video. The mock backend serves it, so every media path runs offline. The video URL in the sample points at a file that does not ship, so in the browser it falls back to the portrait.
+
+**Many stories per heroine.** Stories may carry `season` and `version` labels (1-16 characters, shown on cards and the detail page; the bundled ones are `第一季`). The shelf shows filter chips (全部 + each heroine with her story count) and one section per heroine. A heroine with several stories gets a horizontal row plus a "全部 ›" link to her filtered list. Within a heroine, stories sort by `no`, then season. From the 角色 tab, a heroine with several stories opens the shelf filtered to her.
 
 ## The game loop (story mode)
 
@@ -187,6 +209,7 @@ All paths are relative to the gateway base URL; a trailing `/v1` on the base is 
 | `GET /v1/saves/{playerId}` | — | `200 <save JSON>` | `404` = no cloud save yet. Network error / timeout = offline session |
 | `PUT /v1/saves/{playerId}` | the full versioned save (`version`, `updatedAt`, …) | any `2xx` (body optional, `{ ok, updatedAt }`) | Failure keeps the upload pending; the next mutation or page-hide retries |
 | `POST /v1/chat/completions` | OpenAI-compatible body (unchanged from V1) | `200 { choices:[{message:{content}}] }`, optional header `X-Turns-Remaining: <n>` | **Turns exhausted:** any non-2xx (402 recommended), or a 200 without `choices`, with `{"error":{"code":"turns_exhausted","message":"…","balance":0,"resetAt":"…","adsLeft":3}}`. `{"error":"turns_exhausted"}` is accepted too |
+| `GET /v1/heroines/{id}/media` | — | `200 { photos: [entry…], videos: [entry…] }` | `404/405/501` = none beyond the registry's `photos`/`videos`; network error = retried next time. **Client-side proposal, not part of the owner's contract** |
 | `POST /v1/wallet/{playerId}/ad-reward` | `{ placement, at }` | `200 { balance? }` | `404/405/501` = not implemented; the client tolerates it. **This endpoint is a client-side proposal, not part of the owner's contract** |
 
 Registry merge (`story/registry.js`):
@@ -317,6 +340,7 @@ The current schema is v4 (`core/schema.js`). v3 → v4 adds `updatedAt` (derived
 - story registry validation and heroine links (`stories.test.mjs`)
 - turns-exhausted handling, X-Player-Id on chat, server-checked turn gate, ad reporting, config resolution (`online.test.mjs`)
 - gameplay loop: shipped data coverage, stage behaviour switching, stage up/down/regained, heart-event blocking choice + flag persistence + callbacks, character-mode V1 heart events, episode goal completion + S/A/B rating, stalling into the mend episode and back, choice points, cold-period trigger/scaling/recovery, tension scenes, mood roll + greeting bonus, surprises, check-in streaks, SSR ending after the final heart choice, per-story completion (`gameplay.test.mjs`)
+- media library: a 137-entry fixture for one heroine, validation, dedupe, lazy loading (one fetch, cached, offline retry), HTTP and mock endpoints, every unlock kind, scene-tag + mood selection and portrait fallback, engine replies / heart-event ids / greeting video, mock sample libraries, bundle ships only portrait + avatar; shelf grouping and filtering with 7 stories for one heroine, season labels (`media.test.mjs`)
 - multi-intro schema and registry validation, intro selection, preview = played beats, second-person synopses, status header clock/weather, player-note cleaning and per-turn injection, ending conditions and periodic checks, memory panel (`supplement.test.mjs`)
 
 ## Known limits of V2.0

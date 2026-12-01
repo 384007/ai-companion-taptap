@@ -14,7 +14,8 @@ export function selectScreen(ctx) {
   const overall = overallCompletion(heroines, save, stages);
   const toStory = (h) => {
     const story = ctx.storyForHeroine(h.id);
-    if (story) ctx.nav('storyDetail', { storyId: story.id });
+    if (ctx.storiesForHeroine(h.id).length > 1) ctx.nav('home', { heroineId: h.id }, { dir: 'fade' }); // several stories / seasons
+    else if (story) ctx.nav('storyDetail', { storyId: story.id });
     else ctx.nav('profile', { id: h.id });
   };
 
@@ -53,7 +54,8 @@ export function selectScreen(ctx) {
     cards.forEach((c, k) => c.classList.toggle('current', k === i));
     [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
     const story = ctx.storyForHeroine(heroines[i].id);
-    cta.textContent = story ? `进入《${story.title}》` : `查看 ${heroines[i].name} 的档案`;
+    const n = ctx.storiesForHeroine(heroines[i].id).length;
+    cta.textContent = n > 1 ? `${heroines[i].name}的 ${n} 个故事` : story ? `进入《${story.title}》` : `查看 ${heroines[i].name} 的档案`;
   }
   cta.addEventListener('click', () => toStory(heroines[currentIdx]));
   profileBtn.addEventListener('click', () => ctx.nav('profile', { id: heroines[currentIdx].id }));

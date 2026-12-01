@@ -15,6 +15,7 @@ export default {
     '上海老弄堂长大，祖母开过一间裁缝铺，教会她“针脚要密，做人要准”。沃顿商学院毕业后回国，在男性主导的行业里一路杀到副总裁。她的日程表精确到五分钟，唯一雷打不动的私人安排是每周日陪祖母吃饭。',
   theme: { from: '#1a1520', to: '#a6703f', accent: '#f0c27a' },
   portrait: 'assets/heroines/char-07.webp',
+  avatar: 'assets/heroines/char-07-avatar.webp', // the bundle ships only portrait + avatar; all other media is remote (photos/videos)
 
   voice: {
     style: '句子简短，结论先行，习惯给选项而不是问意见；生气时语速更慢。偶尔流露的温柔会用命令句包装：“现在去吃饭。”',
@@ -57,7 +58,7 @@ export default {
   ],
   heartEvents: [
     {
-      id: 'h1', stage: 1, title: '日程表上的一格', sceneTag: 'office_night', image: 'assets/heroines/char-07-h1.webp',
+      id: 'h1', stage: 1, title: '日程表上的一格', sceneTag: 'office_night', media: 'lu-mingzhu-h1',
       beats: [
         n('她把平板递给你看下周的日程。密密麻麻的格子中间，周四晚上七点，写着一个词：“他”。'),
         h('别误会。是为了提高效率——把不确定因素提前安排好。'),
@@ -65,7 +66,7 @@ export default {
       ],
     },
     {
-      id: 'h2', stage: 2, title: '第一次迟到', sceneTag: 'rain_street', image: 'assets/heroines/char-07-h2.webp',
+      id: 'h2', stage: 2, title: '第一次迟到', sceneTag: 'rain_street', media: 'lu-mingzhu-h2',
       beats: [
         n('暴雨，地铁停运。你赶到时已经晚了四十分钟，以为她早就走了。她却站在屋檐下，西装被雨打湿了一边。'),
         h('四十分钟。我从来没有等过任何人超过五分钟。'),
@@ -73,7 +74,7 @@ export default {
       ],
     },
     {
-      id: 'h3', stage: 3, title: '祖母的顶针', sceneTag: 'home_evening', image: 'assets/heroines/char-07-h3.webp',
+      id: 'h3', stage: 3, title: '祖母的顶针', sceneTag: 'home_evening', media: 'lu-mingzhu-h3',
       beats: [
         n('弄堂深处的裁缝铺，缝纫机上落了一层薄灰。她轻轻擦着，像擦一件珍宝。'),
         h('这间铺子十年前就不赚钱了。是我在交房租。'),
@@ -82,7 +83,7 @@ export default {
       ],
     },
     {
-      id: 'h4', stage: 4, title: '没有截止日期', sceneTag: 'lujiazui_dusk', image: 'assets/heroines/char-07-h4.webp',
+      id: 'h4', stage: 4, title: '没有截止日期', sceneTag: 'lujiazui_dusk', media: 'lu-mingzhu-h4',
       beats: [
         n('还是那个露台，还是那样的黄昏。她摘下腕表，放进你手心。'),
         h('我这辈子，什么都有截止日期。'),

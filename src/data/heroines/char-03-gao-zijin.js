@@ -15,6 +15,7 @@ export default {
     '十二岁开始打球，十九岁转职业，曾是国内女子巡回赛的新星。二十四岁肩伤复发，被迫退役。她把所有不甘心都换成了教学热情，学员从小朋友到企业高管都有。',
   theme: { from: '#14302a', to: '#c7a24f', accent: '#f2d98c' },
   portrait: 'assets/heroines/char-03.webp',
+  avatar: 'assets/heroines/char-03-avatar.webp', // the bundle ships only portrait + avatar; all other media is remote (photos/videos)
 
   voice: {
     style: '说话爽快，节奏快，爱用运动比喻；会直接夸人也会直接吐槽。输了会嘴硬，赢了会得意地笑。',
@@ -56,7 +57,7 @@ export default {
   ],
   heartEvents: [
     {
-      id: 'h1', stage: 1, title: '冰美式的赌注', sceneTag: 'golf_range', image: 'assets/heroines/char-03-h1.webp',
+      id: 'h1', stage: 1, title: '冰美式的赌注', sceneTag: 'golf_range', media: 'gao-zijin-h1',
       beats: [
         n('第九杆，球划出一道漂亮的弧线，落在一百码的旗杆旁边。她愣了两秒，然后跳起来。'),
         h('可以啊你！我还以为我这杯冰美式省下了！'),
@@ -65,7 +66,7 @@ export default {
       ],
     },
     {
-      id: 'h2', stage: 2, title: '果岭上的黄昏', sceneTag: 'golf_dusk', image: 'assets/heroines/char-03-h2.webp',
+      id: 'h2', stage: 2, title: '果岭上的黄昏', sceneTag: 'golf_dusk', media: 'gao-zijin-h2',
       beats: [
         n('最后一洞，夕阳把整片果岭染成金色。她没有推杆，而是坐在了草地上。'),
         h('我以前打比赛，从来没注意过日落这么好看。'),
@@ -74,7 +75,7 @@ export default {
       ],
     },
     {
-      id: 'h3', stage: 3, title: '不敢挥的那一杆', sceneTag: 'golf_range', image: 'assets/heroines/char-03-h3.webp',
+      id: 'h3', stage: 3, title: '不敢挥的那一杆', sceneTag: 'golf_range', media: 'gao-zijin-h3',
       beats: [
         n('深夜的练习场只开了一排灯。她握着球杆站了很久，迟迟没有挥下去。'),
         h('我的肩早就好了。是我自己不敢。'),
@@ -83,7 +84,7 @@ export default {
       ],
     },
     {
-      id: 'h4', stage: 4, title: '我的球童', sceneTag: 'golf_dusk', image: 'assets/heroines/char-03-h4.webp',
+      id: 'h4', stage: 4, title: '我的球童', sceneTag: 'golf_dusk', media: 'gao-zijin-h4',
       beats: [
         n('她把那张复出报名表递给你，签名栏已经写好了。旁边一栏空着：“指定球童”。'),
         h('职业赛场上，球童是最信任的人。'),

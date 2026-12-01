@@ -58,5 +58,8 @@ export function validateHeroine(h, stageCount = 5) {
   if (h.dailyGreetings.length < stageCount) errs.push('dailyGreetings needs one line per stage');
   for (const m of ['happy', 'shy', 'annoyed', 'thoughtful', 'neutral']) if (!h.mockLines[m]?.length) errs.push(`mockLines.${m} empty`);
   errs.push(...validateHeroinePlay(h));
+  if (h.avatar !== undefined && !/^(?:https:\/\/|\.?\/?assets\/)/.test(String(h.avatar))) errs.push('avatar must be an https URL or an assets/ path');
+  for (const e of h.heartEvents) if (e.media !== undefined && (typeof e.media !== 'string' || !e.media)) errs.push(`heart event ${e.id}: media must be a library id`);
+  for (const k of ['photos', 'videos']) if (h[k] !== undefined && !Array.isArray(h[k])) errs.push(`${k} must be an array`);
   return errs;
 }

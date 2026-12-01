@@ -15,6 +15,7 @@ export default {
     '体校田径出身，十八岁在街头被星探拍到，从此入行。她不喜欢被叫“网红”，坚持只拍平面和运动品牌。镜头前张扬，下了班却喜欢一个人骑车去江边，看别人的生活。',
   theme: { from: '#1a1d24', to: '#b9a07a', accent: '#f5e3c0' },
   portrait: 'assets/heroines/char-10.webp',
+  avatar: 'assets/heroines/char-10-avatar.webp', // the bundle ships only portrait + avatar; all other media is remote (photos/videos)
 
   voice: {
     style: '说话直接自信，带点调侃；会突然凑近看你，然后笑你脸红。谈到被“看见”与“被看懂”的区别时，会变得意外认真。',
@@ -56,7 +57,7 @@ export default {
   ],
   heartEvents: [
     {
-      id: 'h1', stage: 1, title: '我的专属摄影师', sceneTag: 'photo_studio', image: 'assets/heroines/char-10-h1.webp',
+      id: 'h1', stage: 1, title: '我的专属摄影师', sceneTag: 'photo_studio', media: 'bai-yu-h1',
       beats: [
         n('她把胶片相机塞进你手里，退后两步，张开双臂。'),
         h('来，你拍我。我想看看，在你眼里我是什么样子。'),
@@ -65,7 +66,7 @@ export default {
       ],
     },
     {
-      id: 'h2', stage: 2, title: '果岭上的冰汽水', sceneTag: 'golf_dusk', image: 'assets/heroines/char-10-h2.webp',
+      id: 'h2', stage: 2, title: '果岭上的冰汽水', sceneTag: 'golf_dusk', media: 'bai-yu-h2',
       beats: [
         n('收工后的黄昏，她拧开两瓶冰汽水，把一瓶贴在你的脸上，看你被冰得一缩，笑得很开心。'),
         h('你知道吗，你是第一个没有夸我漂亮的人。'),
@@ -73,7 +74,7 @@ export default {
       ],
     },
     {
-      id: 'h3', stage: 3, title: '没跑完的一圈', sceneTag: 'park_day', image: 'assets/heroines/char-10-h3.webp',
+      id: 'h3', stage: 3, title: '没跑完的一圈', sceneTag: 'park_day', media: 'bai-yu-h3',
       beats: [
         n('体校废弃的跑道上，她穿着那双从未穿过的钉鞋，站在起跑线前。'),
         h('十八岁那年，我离国家队只差一场测试赛。韧带断了，什么都没了。'),
@@ -82,7 +83,7 @@ export default {
       ],
     },
     {
-      id: 'h4', stage: 4, title: '取景框里只有你', sceneTag: 'seaside', image: 'assets/heroines/char-10-h4.webp',
+      id: 'h4', stage: 4, title: '取景框里只有你', sceneTag: 'seaside', media: 'bai-yu-h4',
       beats: [
         n('她的第一场个人摄影展，最后一面墙上只挂着一张照片——是你，在海边，没有看镜头。'),
         h('我拍了一千个从来没被注意过的人。'),
